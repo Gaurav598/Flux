@@ -90,18 +90,19 @@ public class RiderService {
     }
 
     public void requireEligibleForTrips(Rider rider) {
-        if (rider.getStatus() != RiderStatus.AVAILABLE
+        if (rider.getStatus() != RiderStatus.APPROVED
+                && rider.getStatus() != RiderStatus.AVAILABLE
                 && rider.getStatus() != RiderStatus.ACTIVE
                 && rider.getStatus() != RiderStatus.OFFLINE) {
-            throw new IllegalStateException("Rider must be approved and available");
+            throw new IllegalStateException("Your captain account must be approved by an admin before going online.");
         }
         if (!Boolean.TRUE.equals(rider.getSubscriptionActive())
                 || rider.getSubscriptionEndDate() == null
                 || !rider.getSubscriptionEndDate().isAfter(LocalDateTime.now())) {
-            throw new IllegalStateException("An active rider subscription is required");
+            throw new IllegalStateException("An active captain subscription is required before going online.");
         }
         if (rider.getVehicleType() == null || rider.getVehicleType().isBlank()) {
-            throw new IllegalStateException("A verified vehicle type is required");
+            throw new IllegalStateException("Please add your vehicle details in Profile before going online.");
         }
     }
 

@@ -4,6 +4,7 @@ import {Provider, useDispatch, useSelector} from 'react-redux';
 import {store, AppDispatch, RootState} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
 import {checkStoredSession} from './src/store/slices/authSlice';
+import {FluxAlertProvider} from './src/context/AlertContext';
 import {View, ActivityIndicator, StatusBar} from 'react-native';
 
 const AppContent = () => {
@@ -40,9 +41,11 @@ const AppContent = () => {
 const App = () => {
   return (
     <SafeAreaProvider>
-      <Provider store={store}>
-        <AppContent />
-      </Provider>
+      <FluxAlertProvider>
+        <Provider store={store}>
+          <AppContent />
+        </Provider>
+      </FluxAlertProvider>
     </SafeAreaProvider>
   );
 };

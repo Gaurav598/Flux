@@ -101,9 +101,11 @@ public class RiderController {
             Long userId = (Long) request.getAttribute("userId");
             Rider rider = riderService.getOrCreateRiderForUser(userId);
             riderService.updateOwnAvailability(rider.getId(), status);
-            return ResponseEntity.ok("Status updated");
+            return ResponseEntity.ok(Map.of("message", "Status updated", "status", status.name()));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to update online status"
+            ));
         }
     }
 

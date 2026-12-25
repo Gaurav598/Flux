@@ -63,7 +63,7 @@ export const getDrivingRoute = async (
     }
     return null;
   } catch (error) {
-    console.error('Error fetching driving route via LocationIQ:', error);
+    console.warn('LocationIQ driving route unavailable:', error);
     return null;
   }
 };

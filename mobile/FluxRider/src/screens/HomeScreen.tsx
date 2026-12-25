@@ -269,10 +269,15 @@ const HomeScreen = ({navigation}: any) => {
         });
       }
     } catch (error: any) {
+      const serverData = error.response?.data;
+      const msg =
+        typeof serverData === 'string' && serverData.trim()
+          ? serverData.trim()
+          : serverData?.message || 'Failed to update online status';
       showFluxAlert({
-        title: 'Status Update Failed',
-        message: error.response?.data?.message || 'Failed to update online status',
-        variant: 'error',
+        title: 'Cannot Go Online',
+        message: msg,
+        variant: 'warning',
       });
     }
   };

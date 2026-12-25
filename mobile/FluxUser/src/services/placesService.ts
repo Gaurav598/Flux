@@ -11,10 +11,15 @@ export interface PlaceResult {
   type?: 'work' | 'transit' | 'airport' | 'area';
 }
 
+const hasLocationIqKey = () => Boolean(LOCATION_IQ_API_KEY?.trim());
+
 export const searchPlaces = async (
   query: string,
   location?: {latitude: number; longitude: number},
 ): Promise<PlaceResult[]> => {
+  if (!hasLocationIqKey() || !query.trim()) {
+    return [];
+  }
   try {
     const params: any = {
       q: query,
@@ -46,7 +51,7 @@ export const searchPlaces = async (
 
     return [];
   } catch (error) {
-    console.error('Error searching places via LocationIQ:', error);
+    console.warn('LocationIQ search unavailable:', error);
     return [];
   }
 };
@@ -55,8 +60,6 @@ export const getPlaceDetails = async (): Promise<{
   latitude: number;
   longitude: number;
 } | null> => {
-  // LocationIQ autocomplete already returns latitude/longitude,
-  // so we don't necessarily need a separate details call in most cases.
   return null;
 };
 
@@ -64,6 +67,9 @@ export const reverseGeocode = async (
   latitude: number,
   longitude: number,
 ): Promise<string> => {
+  if (!hasLocationIqKey()) {
+    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+  }
   try {
     const response = await axios.get(
       'https://us1.locationiq.com/v1/reverse.php',
@@ -82,10 +88,10 @@ export const reverseGeocode = async (
       return response.data.display_name;
     }
 
-    return 'Unknown location';
+    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
   } catch (error) {
-    console.error('Error reverse geocoding via LocationIQ:', error);
-    return 'Unknown location';
+    console.warn('LocationIQ reverse geocode unavailable:', error);
+    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
   }
 };
 
@@ -94,6 +100,9 @@ export const getNearbyPlaces = async (
   longitude: number,
   radius: number = 5000,
 ): Promise<PlaceResult[]> => {
+  if (!hasLocationIqKey()) {
+    return [];
+  }
   try {
     const response = await axios.get(
       'https://us1.locationiq.com/v1/nearby.php',
@@ -121,7 +130,7 @@ export const getNearbyPlaces = async (
 
     return [];
   } catch (error) {
-    console.error('Error getting nearby places via LocationIQ:', error);
+    console.warn('LocationIQ nearby places unavailable:', error);
     return [];
   }
 };

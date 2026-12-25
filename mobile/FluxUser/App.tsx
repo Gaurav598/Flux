@@ -5,6 +5,7 @@ import {Provider, useDispatch, useSelector} from 'react-redux';
 import {store, RootState, AppDispatch} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
 import {bootstrapAuth} from './src/store/thunks/authThunks';
+import {FluxAlertProvider} from './src/context/AlertContext';
 import './global.css';
 
 const RootGate = () => {
@@ -40,9 +41,11 @@ const RootGate = () => {
 
 const App = () => (
   <SafeAreaProvider>
-    <Provider store={store}>
-      <RootGate />
-    </Provider>
+    <FluxAlertProvider>
+      <Provider store={store}>
+        <RootGate />
+      </Provider>
+    </FluxAlertProvider>
   </SafeAreaProvider>
 );
 
