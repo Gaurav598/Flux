@@ -30,6 +30,23 @@ public class RealtimeEventService {
             event.put("updatedAt", booking.getUpdatedAt());
             event.put("cancellationReason", booking.getCancellationReason());
             messagingTemplate.convertAndSend("/topic/booking/" + booking.getId() + "/status", event);
+            messagingTemplate.convertAndSend("/topic/admin/updates", event);
+        });
+    }
+
+    public void publishRiderStatusAfterCommit(Rider rider) {
+        afterCommit(() -> {
+            long ts = System.currentTimeMillis();
+            Map<String, Object> event = new LinkedHashMap<>();
+            event.put("eventId", "rider-" + rider.getId() + "-" + rider.getStatus().name() + "-" + ts);
+            event.put("riderId", rider.getId());
+            event.put("status", rider.getStatus().name());
+            event.put("subscriptionActive", Boolean.TRUE.equals(rider.getSubscriptionActive()));
+            event.put("suspensionReason", rider.getSuspensionReason());
+            event.put("rejectionReason", rider.getRejectionReason());
+            event.put("updatedAt", rider.getUpdatedAt());
+            messagingTemplate.convertAndSend("/topic/rider/" + rider.getId() + "/status", event);
+            messagingTemplate.convertAndSend("/topic/admin/updates", event);
         });
     }
 

@@ -162,7 +162,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         if ("user".equals(parts[2]) && "notifications".equals(parts[4]) && resourceId == userId) {
             return;
         }
-        if ("rider".equals(parts[2]) && "bookings".equals(parts[4])) {
+        if ("rider".equals(parts[2])
+                && ("bookings".equals(parts[4]) || "status".equals(parts[4]))) {
             Rider rider = riderRepository.findByUserId(userId)
                     .orElseThrow(() -> new AccessDeniedException("Rider profile not found"));
             if (rider.getId().equals(resourceId)) {

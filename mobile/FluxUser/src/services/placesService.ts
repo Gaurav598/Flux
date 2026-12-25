@@ -41,8 +41,8 @@ export const searchPlaces = async (
     if (response.data && Array.isArray(response.data)) {
       return response.data.map((place: any) => ({
         id: place.place_id,
-        name: place.address?.name || place.display_name.split(',')[0],
-        address: place.display_place || place.display_name,
+        name: place.address?.name || place.display_place || place.display_name.split(',')[0],
+        address: place.display_name || place.display_place,
         latitude: parseFloat(place.lat),
         longitude: parseFloat(place.lon),
         type: place.class === 'highway' ? 'transit' : 'area',

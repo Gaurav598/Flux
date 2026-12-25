@@ -39,7 +39,11 @@ import {
   watchLocation,
   clearLocationWatch,
 } from '../../../services/locationService';
-import {toMapCoordinate} from '../../../utils/mapCoordinates';
+import {
+  DEFAULT_LOCATION_LABEL,
+  DEFAULT_MAP_COORDINATE,
+  toMapCoordinate,
+} from '../../../utils/mapCoordinates';
 import {
   searchPlaces,
   getNearbyPlaces,
@@ -57,7 +61,7 @@ import {
   ArrowRight,
 } from 'lucide-react-native';
 
-const FALLBACK_LOCATION = 'Getting your location...';
+const FALLBACK_LOCATION = DEFAULT_LOCATION_LABEL;
 const INITIAL_SHEET_VISIBLE_RATIO = 0.4;
 const EXPANDED_SHEET_VISIBLE_RATIO = 0.75;
 const COLLAPSED_SHEET_VISIBLE_RATIO = 0.4;
@@ -95,12 +99,14 @@ const HomeScreen = ({navigation}: any) => {
   const sheetOffsetRef = useRef(initialSheetOffset);
 
   const [searchText, setSearchText] = useState('');
+  const [pickupSearchText, setPickupSearchText] = useState(FALLBACK_LOCATION);
+  const [activeSearchField, setActiveSearchField] = useState<'pickup' | 'drop'>('drop');
   const [showSearch, setShowSearch] = useState(false);
   const [currentLocation, setCurrentLocation] = useState(FALLBACK_LOCATION);
   const [currentCoords, setCurrentCoords] = useState<{
     latitude: number;
     longitude: number;
-  } | null>(null);
+  } | null>(DEFAULT_MAP_COORDINATE);
   const [heading, setHeading] = useState<number>(0);
   const [popularPlaces, setPopularPlaces] = useState<PlaceResult[]>([]);
   const [searchResults, setSearchResults] = useState<PlaceResult[]>([]);
@@ -127,11 +133,13 @@ const HomeScreen = ({navigation}: any) => {
       const hasPermission = await requestLocationPermission();
       if (!hasPermission) {
         showFluxAlert({
-          title: 'Location Access Needed',
-          message: 'Please allow location permission so Flux can find nearby riders and pickup points.',
-          variant: 'warning',
+          title: 'Using Default Location',
+          message:
+            'Location permission is off, so pickup defaults to Indira Gandhi International Airport. You can change it anytime in Search.',
+          variant: 'info',
         });
-        setCurrentLocation('Location unavailable');
+        setCurrentCoords(DEFAULT_MAP_COORDINATE);
+        setCurrentLocation(DEFAULT_LOCATION_LABEL);
         setLoading(false);
         return;
       }
@@ -175,27 +183,31 @@ const HomeScreen = ({navigation}: any) => {
       );
     } catch (error) {
       console.log('Location init failed:', error);
-      setCurrentLocation('Unable to fetch location. Tap recenter to retry');
+      setCurrentCoords(DEFAULT_MAP_COORDINATE);
+      setCurrentLocation(DEFAULT_LOCATION_LABEL);
       setLoading(false);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const activeQuery =
+    activeSearchField === 'pickup' ? pickupSearchText : searchText;
+
   const searchPlacesDebounced = useCallback(async () => {
     try {
       setSearchLoading(true);
       const results = await searchPlaces(
-        searchText,
-        currentCoords || undefined,
+        activeQuery,
+        currentCoords || DEFAULT_MAP_COORDINATE,
       );
       setSearchResults(results);
     } catch (e) {
-      console.error('Error searching places:', e);
+      console.warn('Error searching places:', e);
     } finally {
       setSearchLoading(false);
     }
-  }, [currentCoords, searchText]);
+  }, [activeQuery, currentCoords]);
 
   useEffect(() => {
     initializeLocation();
@@ -259,13 +271,16 @@ const HomeScreen = ({navigation}: any) => {
   }, [loadNearbyRiders]);
 
   useEffect(() => {
-    if (searchText.trim().length >= 2) {
-      const t = setTimeout(searchPlacesDebounced, 500);
+    if (!showSearch) {
+      return;
+    }
+    if (activeQuery.trim().length >= 2) {
+      const t = setTimeout(searchPlacesDebounced, 400);
       return () => clearTimeout(t);
     } else {
       setSearchResults([]);
     }
-  }, [searchPlacesDebounced, searchText]);
+  }, [activeQuery, searchPlacesDebounced, showSearch]);
 
   const snapSheetTo = useCallback(
     (offset: number) => {
@@ -828,6 +843,7 @@ const HomeScreen = ({navigation}: any) => {
               onPress={() => {
                 setShowSearch(false);
                 setSearchText('');
+                setActiveSearchField('drop');
               }}
               style={styles.closeBtn}>
               <X size={26} color={colors.text} />
@@ -835,26 +851,104 @@ const HomeScreen = ({navigation}: any) => {
             <Text style={styles.searchTitle}>Search</Text>
           </View>
           <View style={styles.searchInputs}>
-            <View style={styles.inputRow}>
+            <View
+              style={[
+                styles.inputRow,
+                activeSearchField === 'pickup' && {
+                  borderColor: colors.success,
+                },
+              ]}>
               <View style={[styles.dot, {backgroundColor: '#22C55E'}]} />
-              <Text style={styles.inputFixed} numberOfLines={1}>
-                {pickupInfo.address}
-              </Text>
+              <TextInput
+                style={styles.textIn}
+                placeholder="Pickup location..."
+                placeholderTextColor={colors.textMute}
+                value={
+                  activeSearchField === 'pickup'
+                    ? pickupSearchText
+                    : pickupInfo.address
+                }
+                onFocus={() => {
+                  setActiveSearchField('pickup');
+                  setPickupSearchText(pickupInfo.address);
+                  setSearchResults([]);
+                }}
+                onChangeText={text => {
+                  setActiveSearchField('pickup');
+                  setPickupSearchText(text);
+                }}
+              />
+              {activeSearchField === 'pickup' && pickupSearchText.length > 0 && (
+                <TouchableOpacity onPress={() => setPickupSearchText('')}>
+                  <X size={16} color={colors.textMute} />
+                </TouchableOpacity>
+              )}
             </View>
-            <View style={styles.inputRow}>
+            <View
+              style={[
+                styles.inputRow,
+                activeSearchField === 'drop' && {
+                  borderColor: colors.accent,
+                },
+              ]}>
               <View style={[styles.dot, {backgroundColor: '#EF4444'}]} />
               <TextInput
                 style={styles.textIn}
                 placeholder="Where to?"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.textMute}
                 value={searchText}
-                onChangeText={setSearchText}
+                onFocus={() => {
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}
+                onChangeText={text => {
+                  setActiveSearchField('drop');
+                  setSearchText(text);
+                }}
                 autoFocus
               />
+              {searchText.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchText('')}>
+                  <X size={16} color={colors.textMute} />
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={{flexDirection: 'row', gap: 8, marginBottom: 4}}>
+              <TouchableOpacity
+                style={styles.quickChip}
+                onPress={() => {
+                  setPickupMode('pin');
+                  setPinCoords(DEFAULT_MAP_COORDINATE);
+                  setPinAddress(DEFAULT_LOCATION_LABEL);
+                  setPickupSearchText(DEFAULT_LOCATION_LABEL);
+                  animateToCoords(DEFAULT_MAP_COORDINATE);
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}>
+                <MapPin size={13} color={colors.accentText} />
+                <Text style={styles.quickChipText}>IGI Airport</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickChip}
+                onPress={() => {
+                  setPickupMode('current');
+                  setPickupSearchText(currentLocation);
+                  if (currentCoords) {
+                    animateToCoords(currentCoords);
+                  } else {
+                    void initializeLocation();
+                  }
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}>
+                <LocateFixed size={13} color={colors.success} />
+                <Text style={styles.quickChipText}>Use GPS</Text>
+              </TouchableOpacity>
             </View>
           </View>
           <ScrollView
             style={styles.results}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {searchLoading ? (
               <ActivityIndicator
@@ -867,15 +961,37 @@ const HomeScreen = ({navigation}: any) => {
                   key={place.id}
                   style={styles.resultItem}
                   onPress={() => {
-                    setShowSearch(false);
-                    handleSelectPlace(place);
+                    if (activeSearchField === 'pickup') {
+                      const nextCoords = {
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                      };
+                      setPickupMode('pin');
+                      setPinCoords(nextCoords);
+                      setPinAddress(place.address);
+                      setPickupSearchText(place.address);
+                      animateToCoords(nextCoords);
+                      setActiveSearchField('drop');
+                      setSearchResults([]);
+                    } else {
+                      setShowSearch(false);
+                      setActiveSearchField('drop');
+                      handleSelectPlace(place);
+                    }
                   }}>
                   <View style={styles.resultIcon}>
-                    <MapPin size={18} color="#6B7280" />
+                    <MapPin
+                      size={18}
+                      color={
+                        activeSearchField === 'pickup'
+                          ? colors.success
+                          : colors.textMute
+                      }
+                    />
                   </View>
                   <View style={{flex: 1}}>
                     <Text style={styles.resultName}>{place.name}</Text>
-                    <Text style={styles.resultAddr} numberOfLines={1}>
+                    <Text style={styles.resultAddr} numberOfLines={2}>
                       {place.address}
                     </Text>
                   </View>
@@ -883,21 +999,35 @@ const HomeScreen = ({navigation}: any) => {
               ))
             )}
             {!searchLoading &&
-              searchText.trim().length < 2 &&
+              activeQuery.trim().length < 2 &&
               popularPlaces.map(place => (
                 <TouchableOpacity
                   key={place.id}
                   style={styles.resultItem}
                   onPress={() => {
-                    setShowSearch(false);
-                    handleSelectPlace(place);
+                    if (activeSearchField === 'pickup') {
+                      const nextCoords = {
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                      };
+                      setPickupMode('pin');
+                      setPinCoords(nextCoords);
+                      setPinAddress(place.address);
+                      setPickupSearchText(place.address);
+                      animateToCoords(nextCoords);
+                      setActiveSearchField('drop');
+                      setSearchResults([]);
+                    } else {
+                      setShowSearch(false);
+                      handleSelectPlace(place);
+                    }
                   }}>
                   <View style={styles.resultIcon}>
                     <Clock size={18} color={colors.textMute} />
                   </View>
                   <View style={{flex: 1}}>
                     <Text style={styles.resultName}>{place.name}</Text>
-                    <Text style={styles.resultAddr} numberOfLines={1}>
+                    <Text style={styles.resultAddr} numberOfLines={2}>
                       {place.address}
                     </Text>
                   </View>
@@ -1425,6 +1555,22 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     color: colors.textMute,
     fontWeight: '600',
     marginTop: 2,
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textSub,
   },
 });;
 

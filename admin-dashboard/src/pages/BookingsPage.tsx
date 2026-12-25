@@ -26,7 +26,8 @@ export default function BookingsPage() {
   const { data: bookings, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['bookings', statusFilter, searchQuery],
     queryFn: () => adminApi.getBookings({ status: statusFilter, search: searchQuery }),
-    staleTime: 30_000,
+    staleTime: 3_000,
+    refetchInterval: 4_000,
   });
 
   const handleRefetch = useCallback(() => {

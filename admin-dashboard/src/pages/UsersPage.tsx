@@ -10,6 +10,7 @@ export default function UsersPage() {
   const { data: users, isLoading } = useQuery({
     queryKey: ['users', searchQuery],
     queryFn: () => adminApi.getUsers({ search: searchQuery }),
+    refetchInterval: 8_000,
   });
 
   const rows: any[] = users?.data || [];

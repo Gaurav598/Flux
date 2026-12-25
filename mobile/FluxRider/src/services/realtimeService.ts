@@ -77,3 +77,60 @@ export const subscribeToBookingRealtime = async (
     void client.deactivate();
   };
 };
+
+export type RiderStatusEvent = {
+  eventId?: string;
+  riderId: number;
+  status: string;
+  subscriptionActive?: boolean;
+  suspensionReason?: string | null;
+  rejectionReason?: string | null;
+};
+
+export const subscribeToRiderStatusRealtime = async (
+  riderId: number,
+  onStatus: (event: RiderStatusEvent) => void,
+): Promise<() => void> => {
+  const token = await AsyncStorage.getItem(TOKEN_KEY);
+  if (!token) return () => undefined;
+
+  const seenEventIds = new Set<string>();
+  const wsBase = SOCKET_URL.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
+  const client = new Client({
+    brokerURL: `${wsBase}/ws-native`,
+    connectHeaders: {Authorization: `Bearer ${token}`},
+    heartbeatIncoming: 10_000,
+    heartbeatOutgoing: 10_000,
+    reconnectDelay: 1_000 + Math.floor(Math.random() * 500),
+    maxReconnectDelay: 30_000,
+    reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
+    connectionTimeout: 10_000,
+    debug: message => {
+      if (__DEV__) console.debug(`[stomp-rider] ${message}`);
+    },
+  });
+
+  client.onConnect = () => {
+    client.subscribe(`/topic/rider/${riderId}/status`, message => {
+      try {
+        const event = JSON.parse(message.body) as RiderStatusEvent;
+        if (event.eventId && seenEventIds.has(event.eventId)) return;
+        if (event.eventId) {
+          seenEventIds.add(event.eventId);
+          if (seenEventIds.size > 50) {
+            const first = seenEventIds.values().next().value;
+            if (first) seenEventIds.delete(first);
+          }
+        }
+        onStatus(event);
+      } catch (error) {
+        if (__DEV__) console.warn('Invalid rider status event', error);
+      }
+    });
+  };
+  client.activate();
+
+  return () => {
+    void client.deactivate();
+  };
+};

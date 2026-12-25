@@ -3,9 +3,12 @@ import type {Region} from 'react-native-maps';
 export type MapCoordinate = {latitude: number; longitude: number};
 
 export const DEFAULT_MAP_COORDINATE: MapCoordinate = {
-  latitude: 28.6139,
-  longitude: 77.209,
+  latitude: 28.556162,
+  longitude: 77.100281,
 };
+
+export const DEFAULT_LOCATION_LABEL =
+  'Indira Gandhi International Airport, New Delhi';
 
 const numberOrNull = (value: unknown): number | null => {
   const parsed = typeof value === 'number' ? value : Number(value);

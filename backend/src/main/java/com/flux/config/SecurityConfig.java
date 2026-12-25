@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -38,6 +39,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/", "/api/auth/**", "/api/public/**", "/ws/**", "/ws-native", "/ws-native/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/rider/nearby").hasAnyRole("USER", "RIDER", "ADMIN")
                 .requestMatchers("/api/rider/**").hasAnyRole("RIDER", "ADMIN")
                 .requestMatchers("/api/user/**").hasAnyRole("USER", "RIDER", "ADMIN")
                 .requestMatchers("/api/bookings/**").hasAnyRole("USER", "RIDER", "ADMIN")

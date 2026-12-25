@@ -43,6 +43,8 @@ export default function RidersPage() {
   const { data: riders, isLoading } = useQuery({
     queryKey: ['riders', statusFilter, searchQuery],
     queryFn: () => adminApi.getRiders({ status: statusFilter, search: searchQuery }),
+    refetchInterval: 4_000,
+    refetchIntervalInBackground: false,
   });
 
   const handleError = (err: any, fallback: string) => {

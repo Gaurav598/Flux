@@ -109,15 +109,39 @@ public class RiderController {
         }
     }
 
+    public record NearbyRiderResponse(
+            Long id,
+            String vehicleType,
+            Double currentLatitude,
+            Double currentLongitude,
+            Double averageRating
+    ) {}
+
     @GetMapping("/nearby")
-    public ResponseEntity<?> getNearbyRiders(@RequestParam Double latitude, 
+    public ResponseEntity<?> getNearbyRiders(@RequestParam Double latitude,
                                              @RequestParam Double longitude,
                                              @RequestParam(defaultValue = "10.0") Double radius) {
         try {
-            List<Rider> riders = riderService.getNearbyAvailableRiders(latitude, longitude, radius);
+            if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Invalid location coordinates"));
+            }
+            double safeRadius = Math.max(0.5, Math.min(50.0, radius));
+            List<NearbyRiderResponse> riders = riderService
+                    .getNearbyAvailableRiders(latitude, longitude, safeRadius)
+                    .stream()
+                    .map(r -> new NearbyRiderResponse(
+                            r.getId(),
+                            r.getVehicleType(),
+                            r.getCurrentLatitude(),
+                            r.getCurrentLongitude(),
+                            r.getAverageRating()
+                    ))
+                    .toList();
             return ResponseEntity.ok(riders);
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Unable to load nearby riders"
+            ));
         }
     }
 

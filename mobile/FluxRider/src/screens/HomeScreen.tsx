@@ -20,10 +20,12 @@ import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
 import {
   toggleOnlineStatus,
+  setOnlineStatus,
   setEarnings,
   updateLocation,
 } from '../store/slices/riderSlice';
 import api from '../config/api';
+import {subscribeToRiderStatusRealtime} from '../services/realtimeService';
 import {
   getCurrentLocation as fetchCurrentLocation,
   requestLocationPermission,
@@ -68,11 +70,12 @@ const HomeScreen = ({navigation}: any) => {
   ).current;
   const sheetOffsetRef = useRef(initialSheetOffset);
 
+  const lastBlockedAlertRef = useRef<string | null>(null);
   const [location, setLocation] = useState({
-    latitude: 28.6139,
-    longitude: 77.209,
-    latitudeDelta: 0.0122,
-    longitudeDelta: 0.0121,
+    latitude: 28.556162,
+    longitude: 77.100281,
+    latitudeDelta: 0.015,
+    longitudeDelta: 0.015,
   });
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -161,14 +164,66 @@ const HomeScreen = ({navigation}: any) => {
     await getCurrentLocation();
   }, [getCurrentLocation]);
 
+  const applyAuthoritativeRiderStatus = useCallback(
+    (
+      status?: string | null,
+      suspensionReason?: string | null,
+      rejectionReason?: string | null,
+    ) => {
+      const normalized = String(status || '').toUpperCase();
+      if (!normalized) {
+        return;
+      }
+      const online = normalized === 'AVAILABLE' || normalized === 'ON_RIDE';
+      dispatch(setOnlineStatus(online));
+
+      if (normalized === 'SUSPENDED' || normalized === 'BANNED' || normalized === 'INACTIVE') {
+        const alertKey = `${normalized}:${suspensionReason || rejectionReason || ''}`;
+        if (lastBlockedAlertRef.current !== alertKey) {
+          lastBlockedAlertRef.current = alertKey;
+          const title =
+            normalized === 'SUSPENDED'
+              ? 'Account Suspended'
+              : normalized === 'BANNED'
+              ? 'Application Rejected'
+              : 'Account Inactive';
+          const reason =
+            normalized === 'SUSPENDED'
+              ? suspensionReason
+              : normalized === 'BANNED'
+              ? rejectionReason
+              : 'Your captain pass is inactive.';
+          showFluxAlert({
+            title,
+            message:
+              reason ||
+              'You have been set offline by admin. Please contact Flux support.',
+            variant: 'warning',
+          });
+        }
+      } else {
+        lastBlockedAlertRef.current = null;
+      }
+    },
+    [dispatch],
+  );
+
   const fetchRiderProfile = useCallback(async () => {
     try {
       const response = await api.get('/rider/profile');
-      setProfile(response.data || null);
+      const data = response.data || null;
+      setProfile(data);
+      if (data?.status) {
+        applyAuthoritativeRiderStatus(
+          data.status,
+          data.suspensionReason,
+          data.rejectionReason,
+        );
+      }
     } catch (error) {
       console.log('Error fetching rider profile:', error);
     }
-  }, []);
+  }, [applyAuthoritativeRiderStatus]);
 
   const fetchRealEarnings = useCallback(async () => {
     try {
@@ -220,11 +275,53 @@ const HomeScreen = ({navigation}: any) => {
       checkActiveRide();
 
       const rideCheckInterval = setInterval(checkActiveRide, 5000);
+      const profileCheckInterval = setInterval(fetchRiderProfile, 5000);
       return () => {
         clearInterval(rideCheckInterval);
+        clearInterval(profileCheckInterval);
       };
     }, [checkActiveRide, fetchRealEarnings, fetchRiderProfile])
   );
+
+  useEffect(() => {
+    if (!profile?.id) {
+      return;
+    }
+    let active = true;
+    let cleanup: (() => void) | undefined;
+    subscribeToRiderStatusRealtime(Number(profile.id), event => {
+      if (!active) {
+        return;
+      }
+      setProfile((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              status: event.status,
+              subscriptionActive:
+                event.subscriptionActive ?? prev.subscriptionActive,
+              suspensionReason: event.suspensionReason ?? prev.suspensionReason,
+              rejectionReason: event.rejectionReason ?? prev.rejectionReason,
+            }
+          : prev,
+      );
+      applyAuthoritativeRiderStatus(
+        event.status,
+        event.suspensionReason,
+        event.rejectionReason,
+      );
+    }).then(unsub => {
+      if (active) {
+        cleanup = unsub;
+      } else {
+        unsub();
+      }
+    });
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [applyAuthoritativeRiderStatus, profile?.id]);
 
   useEffect(() => {
     requestAndLoadLocation();
@@ -273,6 +370,7 @@ const HomeScreen = ({navigation}: any) => {
         typeof serverData === 'string' && serverData.trim()
           ? serverData.trim()
           : serverData?.message || 'Failed to update online status';
+      void fetchRiderProfile();
       showFluxAlert({
         title: 'Cannot Go Online',
         message: msg,

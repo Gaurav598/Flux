@@ -163,6 +163,7 @@ public class RiderService {
         Rider rider = getRiderById(riderId);
         rider.setStatus(RiderStatus.APPROVED);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider approved: {}", riderId);
         return savedRider;
     }
@@ -173,6 +174,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.BANNED);
         rider.setRejectionReason(reason);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider rejected: {} with reason: {}", riderId, reason);
         return savedRider;
     }
@@ -185,6 +187,7 @@ public class RiderService {
         rider.setSubscriptionActive(true);
         rider.setStatus(RiderStatus.ACTIVE);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Subscription activated for rider: {}", riderId);
         return savedRider;
     }
@@ -194,7 +197,8 @@ public class RiderService {
         Rider rider = getRiderById(riderId);
         rider.setSubscriptionActive(false);
         rider.setStatus(RiderStatus.INACTIVE);
-        riderRepository.save(rider);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Subscription deactivated for rider: {}", riderId);
     }
 
@@ -231,14 +235,16 @@ public class RiderService {
             requireEligibleForTrips(rider);
         }
         rider.setStatus(status);
-        riderRepository.save(rider);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
     }
 
     @Transactional
     public void updateRiderStatus(Long riderId, RiderStatus status) {
         Rider rider = getRiderById(riderId);
         rider.setStatus(status);
-        riderRepository.save(rider);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider {} status updated to: {}", riderId, status);
     }
 
@@ -382,6 +388,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.SUSPENDED);
         rider.setSuspensionReason(reason);
         Rider saved = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(saved);
         log.info("Rider {} suspended. Reason: {}", riderId, reason);
         return saved;
     }
@@ -392,6 +399,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.ACTIVE);
         rider.setSuspensionReason(null);
         Rider saved = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(saved);
         log.info("Rider {} activated", riderId);
         return saved;
     }

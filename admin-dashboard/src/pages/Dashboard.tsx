@@ -33,7 +33,8 @@ export default function Dashboard() {
   } = useQuery({
     queryKey: ['analytics'],
     queryFn: () => adminApi.getAnalytics(),
-    staleTime: 30_000,
+    staleTime: 4_000,
+    refetchInterval: 5_000,
     retry: 1,
   });
 
