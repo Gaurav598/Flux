@@ -139,10 +139,6 @@ export default function BookingsPage() {
                     <div className="text-sm font-medium text-zinc-100">{booking.user?.fullName}</div>
                     <div className="text-sm text-zinc-500">{booking.user?.mobileNumber}</div>
                   </td>
-                  <td className="px-6 py-4 text-sm text-zinc-400 max-w-xs">
-                    {booking.cancellationReason ||
-                      (booking.status === 'NO_RIDERS_AVAILABLE' ? 'Bidding window ended without assignment' : '—')}
-                  </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {booking.rider ? (
                       <div>
@@ -179,6 +175,10 @@ export default function BookingsPage() {
                     >
                       {booking.status}
                     </span>
+                  </td>
+                  <td className="px-6 py-4 text-sm text-zinc-400 max-w-xs">
+                    {booking.cancellationReason ||
+                      (booking.status === 'NO_RIDERS_AVAILABLE' ? 'Bidding window ended without assignment' : '—')}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center text-sm text-zinc-300">
