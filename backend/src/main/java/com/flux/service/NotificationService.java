@@ -10,9 +10,10 @@ import com.google.firebase.messaging.Message;
 import com.flux.repository.NotificationRepository;
 import com.flux.repository.RiderRepository;
 import com.flux.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +22,6 @@ import java.util.List;
 import org.springframework.security.access.AccessDeniedException;
 
 @Service
-@RequiredArgsConstructor
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
@@ -32,6 +32,22 @@ public class NotificationService {
     private final RiderRepository riderRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final FirebaseMessaging firebaseMessaging;
+
+    @Autowired
+    public NotificationService(
+            NotificationRepository notificationRepository,
+            UserService userService,
+            UserRepository userRepository,
+            RiderRepository riderRepository,
+            SimpMessagingTemplate messagingTemplate,
+            @Nullable FirebaseMessaging firebaseMessaging) {
+        this.notificationRepository = notificationRepository;
+        this.userService = userService;
+        this.userRepository = userRepository;
+        this.riderRepository = riderRepository;
+        this.messagingTemplate = messagingTemplate;
+        this.firebaseMessaging = firebaseMessaging;
+    }
 
     @Transactional
     public Notification createNotification(Long userId, String title, String message, 
@@ -63,6 +79,10 @@ public class NotificationService {
     }
 
     private void sendPushNotification(User user, Notification notification) {
+        if (firebaseMessaging == null) {
+            log.debug("Firebase is not configured; skipping FCM push notification for user {}", user.getId());
+            return;
+        }
         try {
             String fcmToken = user.getFcmToken();
             if (fcmToken == null || fcmToken.isBlank()) {

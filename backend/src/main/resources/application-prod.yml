@@ -13,6 +13,9 @@ server:
   shutdown: graceful
   forward-headers-strategy: framework
 
+firebase:
+  required: true
+
 app:
   subscription:
     free-tier-enabled: false

@@ -3,10 +3,11 @@ package com.flux.service;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.SessionCookieOptions;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.lang.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -18,12 +19,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class FirebaseOtpService {
 
     private final FirebaseAuth firebaseAuth;
     private final RestTemplateBuilder restTemplateBuilder;
+
+    @Autowired
+    public FirebaseOtpService(@Nullable FirebaseAuth firebaseAuth, RestTemplateBuilder restTemplateBuilder) {
+        this.firebaseAuth = firebaseAuth;
+        this.restTemplateBuilder = restTemplateBuilder;
+    }
 
     @Value("${firebase.api-key}")
     private String firebaseApiKey;
@@ -142,6 +148,9 @@ public class FirebaseOtpService {
     }
 
     public String verifyIdToken(String idToken, String phoneNumber) {
+        if (firebaseAuth == null) {
+            throw new IllegalStateException("Firebase is not configured. Add firebase-service-account.json and restart the backend.");
+        }
         try {
             var decodedToken = firebaseAuth.verifyIdToken(idToken);
             String uid = decodedToken.getUid();
@@ -165,6 +174,9 @@ public class FirebaseOtpService {
     }
 
     public String createSessionCookie(String idToken, long expiresIn) {
+        if (firebaseAuth == null) {
+            throw new IllegalStateException("Firebase is not configured. Add firebase-service-account.json and restart the backend.");
+        }
         try {
             SessionCookieOptions options = SessionCookieOptions.builder().setExpiresIn(expiresIn).build();
             String sessionCookie = firebaseAuth.createSessionCookie(idToken, options);

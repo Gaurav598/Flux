@@ -69,6 +69,7 @@ google:
 firebase:
   api-key: ${FIREBASE_API_KEY:}
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+  required: ${FIREBASE_REQUIRED:true}
 
 app:
   security:

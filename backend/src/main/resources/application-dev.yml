@@ -1,3 +1,6 @@
+firebase:
+  required: ${FIREBASE_REQUIRED:false}
+
 app:
   subscription:
     # Development-only opt-in. Production must use an implemented and verified
