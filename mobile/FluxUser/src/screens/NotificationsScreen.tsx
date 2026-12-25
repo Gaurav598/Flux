@@ -12,6 +12,11 @@ import api from '../config/api';
 import {Bell, ArrowLeft, CheckCircle2, Info, Inbox} from 'lucide-react-native';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';
+import {
+  AnimatedPressable,
+  FadeSlideIn,
+  PulseDot,
+} from '../components/MotionPrimitives';
 
 interface Notification {
   id: string;
@@ -30,7 +35,7 @@ const NotificationsScreen = ({navigation}: any) => {
     setLoading(true);
     try {
       const response = await api.get('/notifications');
-      setNotifications(response.data);
+      setNotifications(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.log('Error fetching notifications:', error);
     } finally {
@@ -64,38 +69,54 @@ const NotificationsScreen = ({navigation}: any) => {
     }
   };
 
-  const renderNotification = ({item}: {item: Notification}) => {
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  const renderNotification = ({
+    item,
+    index,
+  }: {
+    item: Notification;
+    index: number;
+  }) => {
     const {icon: Icon, color} = getIcon(item.type);
     return (
-      <TouchableOpacity
-        activeOpacity={0.7}
-        style={[styles.notifCard, !item.read && styles.notifUnread]}
-        onPress={() => markAsRead(item.id)}>
-        <CardGradient radius={32} />
-        <View style={[styles.iconContainer, {backgroundColor: `${color}15`}]}>
-          <Icon size={20} color={color} strokeWidth={2.5} />
-        </View>
-
-        <View style={styles.notifContent}>
-          <View style={styles.notifHeader}>
-            <Text style={[styles.notifTitle, !item.read && styles.fontBlack]}>
-              {item.title}
-            </Text>
-            {!item.read && <View style={styles.unreadDot} />}
+      <FadeSlideIn delay={Math.min(index * 45, 280)}>
+        <AnimatedPressable
+          style={[styles.notifCard, !item.read && styles.notifUnread]}
+          onPress={() => markAsRead(item.id)}>
+          <CardGradient
+            radius={24}
+            from={item.read ? '#141722' : '#1E2334'}
+            to="#0D1018"
+            glow={item.read ? undefined : colors.accent}
+            borderOpacity={item.read ? 0.14 : 0.42}
+          />
+          {!item.read && <View style={styles.unreadAccentBar} />}
+          <View style={[styles.iconContainer, {backgroundColor: `${color}1C`}]}>
+            <Icon size={20} color={color} strokeWidth={2.5} />
           </View>
-          <Text style={styles.notifMessage} numberOfLines={2}>
-            {item.message}
-          </Text>
-          <Text style={styles.notifTime}>
-            {new Date(item.createdAt).toLocaleDateString(undefined, {
-              day: '2-digit',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Text>
-        </View>
-      </TouchableOpacity>
+
+          <View style={styles.notifContent}>
+            <View style={styles.notifHeader}>
+              <Text style={[styles.notifTitle, !item.read && styles.fontBlack]}>
+                {item.title}
+              </Text>
+              {!item.read && <PulseDot color={colors.accent} size={8} />}
+            </View>
+            <Text style={styles.notifMessage} numberOfLines={2}>
+              {item.message}
+            </Text>
+            <Text style={styles.notifTime}>
+              {new Date(item.createdAt).toLocaleDateString(undefined, {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </Text>
+          </View>
+        </AnimatedPressable>
+      </FadeSlideIn>
     );
   };
 
@@ -105,18 +126,22 @@ const NotificationsScreen = ({navigation}: any) => {
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backButton}>
-          <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
+          <ArrowLeft size={22} color={colors.text} strokeWidth={2.5} />
         </TouchableOpacity>
-        <View>
+        <View style={{flex: 1}}>
           <Text style={styles.headerTitle}>Notifications</Text>
-          <Text style={styles.headerSubtitle}>Stay updated on your rides</Text>
+          <Text style={styles.headerSubtitle}>
+            {unreadCount > 0
+              ? `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`
+              : 'All caught up on your rides'}
+          </Text>
         </View>
       </View>
 
       <FlatList
         data={notifications}
         renderItem={renderNotification}
-        keyExtractor={item => item.id}
+        keyExtractor={item => String(item.id)}
         refreshControl={
           <RefreshControl
             refreshing={loading}
@@ -125,16 +150,22 @@ const NotificationsScreen = ({navigation}: any) => {
           />
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
+          <FadeSlideIn delay={60} style={styles.emptyContainer}>
             <View style={styles.emptyIconContainer}>
-              <CardGradient radius={50} />
-              <Inbox size={64} color={colors.textMute} strokeWidth={1.5} />
+              <CardGradient
+                radius={40}
+                from="#1C2133"
+                to="#0D1018"
+                glow={colors.accent}
+                borderOpacity={0.22}
+              />
+              <Inbox size={54} color={colors.accent} strokeWidth={1.6} />
             </View>
             <Text style={styles.emptyTitle}>No updates yet</Text>
             <Text style={styles.emptySubtitle}>
-              Ride updates and account notifications will appear here.
+              Live bids, captain arrivals, and trip receipts will show up here.
             </Text>
-          </View>
+          </FadeSlideIn>
         }
         contentContainerStyle={styles.listContent}
       />
@@ -145,95 +176,111 @@ const NotificationsScreen = ({navigation}: any) => {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   header: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 18,
     flexDirection: 'row',
     alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
   },
   backButton: {
-    backgroundColor: colors.surfaceAlt,
-    padding: 10,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.bgElevated,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 16,
-  },
-  headerTitle: {fontSize: 24, fontWeight: '900', color: colors.text},
-  headerSubtitle: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: colors.textMute,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginTop: 2,
-  },
-  listContent: {padding: 24},
-  notifCard: {
-    flexDirection: 'row',
-    padding: 20,
-    marginBottom: 16,
-    borderRadius: 32,
-    overflow: 'hidden',
-    backgroundColor: 'transparent',
-  },
-  notifUnread: {backgroundColor: colors.accentSoft, borderColor: colors.accent},
-  iconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 16,
+    marginRight: 14,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.accent,
+    textTransform: 'uppercase',
+    letterSpacing: 1.1,
+    marginTop: 2,
+  },
+  listContent: {padding: 18, paddingBottom: 40},
+  notifCard: {
+    flexDirection: 'row',
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    position: 'relative',
+  },
+  notifUnread: {},
+  unreadAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 14,
+    bottom: 14,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: colors.accent,
+  },
+  iconContainer: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
   },
   notifContent: {flex: 1},
   notifHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: 4,
   },
   notifTitle: {
-    fontSize: 16,
+    fontSize: 15,
     flex: 1,
     paddingRight: 8,
     fontWeight: '700',
     color: colors.textSub,
   },
   fontBlack: {fontWeight: '900', color: colors.text},
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.accent,
-    marginTop: 8,
-  },
   notifMessage: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '500',
     color: colors.textSub,
-    lineHeight: 20,
+    lineHeight: 19,
     marginBottom: 8,
   },
   notifTime: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontSize: 10.5,
+    fontWeight: '800',
     color: colors.textMute,
     textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   emptyContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 100,
-    paddingHorizontal: 40,
+    paddingVertical: 90,
+    paddingHorizontal: 36,
   },
   emptyIconContainer: {
     backgroundColor: 'transparent',
     overflow: 'hidden',
-    padding: 40,
-    borderRadius: 50,
-    marginBottom: 32,
+    padding: 34,
+    borderRadius: 40,
+    marginBottom: 24,
   },
   emptyTitle: {
     fontSize: 20,
@@ -245,7 +292,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textMute,
     textAlign: 'center',
-    fontWeight: '600',
+    fontWeight: '500',
     lineHeight: 20,
   },
 });

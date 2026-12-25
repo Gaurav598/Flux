@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -18,7 +17,7 @@ import {useDispatch} from 'react-redux';
 import {loginSuccess, setLoading} from '../store/slices/authSlice';
 import {AppDispatch} from '../store';
 import api from '../config/api';
-import {ChevronLeft} from 'lucide-react-native';
+import {ChevronLeft, Zap, ShieldCheck, ArrowRight} from 'lucide-react-native';
 import {
   TOKEN_KEY,
   REFRESH_TOKEN_KEY,
@@ -27,19 +26,27 @@ import {
 import {getFCMToken} from '../services/notificationService';
 import {colors} from '../theme';
 import {openPrivacyPolicy} from '../utils/legalLinks';
+import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, FadeSlideIn} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 
 const LoginScreen = () => {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoadingState] = useState(false);
+  const [phoneFocused, setPhoneFocused] = useState(false);
   const [confirmation, setConfirmation] = useState<any>(null);
   const dispatch = useDispatch<AppDispatch>();
   const otpInputRef = useRef<TextInput>(null);
 
   const sendOTP = async () => {
     if (!phone || phone.length !== 10) {
-      Alert.alert('Error', 'Please enter a valid 10-digit phone number');
+      showFluxAlert({
+        title: 'Invalid Phone Number',
+        message: 'Please enter a valid 10-digit captain mobile number.',
+        variant: 'warning',
+      });
       return;
     }
     setLoadingState(true);
@@ -58,7 +65,11 @@ const LoginScreen = () => {
       } else if (error.message) {
         msg = error.message;
       }
-      Alert.alert('Error', msg);
+      showFluxAlert({
+        title: 'Verification Error',
+        message: msg,
+        variant: 'error',
+      });
     } finally {
       setLoadingState(false);
     }
@@ -66,11 +77,19 @@ const LoginScreen = () => {
 
   const verifyOTP = async () => {
     if (!otp || otp.length !== 6) {
-      Alert.alert('Error', 'Please enter a valid 6-digit OTP');
+      showFluxAlert({
+        title: 'Incomplete Code',
+        message: 'Please enter the full 6-digit verification code.',
+        variant: 'warning',
+      });
       return;
     }
     if (!confirmation) {
-      Alert.alert('Error', 'Session expired. Please send OTP again');
+      showFluxAlert({
+        title: 'Session Expired',
+        message: 'Your OTP session expired. Please request a new code.',
+        variant: 'warning',
+      });
       return;
     }
     setLoadingState(true);
@@ -118,16 +137,18 @@ const LoginScreen = () => {
       dispatch(loginSuccess({user: userPayload, accessToken, refreshToken}));
     } catch (error: any) {
       if (error.code === 'ERR_NETWORK' || !error.response) {
-        Alert.alert(
-          'Network Error',
-          `Cannot connect to the server. ${error.message}`,
-        );
+        showFluxAlert({
+          title: 'Network Error',
+          message: `Cannot connect to the server. ${error.message}`,
+          variant: 'error',
+        });
       } else {
         const errData = error.response?.data;
-        Alert.alert(
-          'Error',
-          errData?.message || JSON.stringify(errData) || 'Login failed',
-        );
+        showFluxAlert({
+          title: 'Login Failed',
+          message: errData?.message || JSON.stringify(errData) || 'Login failed',
+          variant: 'error',
+        });
       }
     } finally {
       setLoadingState(false);
@@ -137,12 +158,16 @@ const LoginScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.ambientTop} pointerEvents="none" />
+      <View style={styles.ambientBottom} pointerEvents="none" />
+
       <KeyboardAvoidingView
         style={{flex: 1}}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled">
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
           {otpSent && (
             <TouchableOpacity
               onPress={() => {
@@ -150,98 +175,161 @@ const LoginScreen = () => {
                 setOtp('');
               }}
               style={styles.backBtn}>
-              <ChevronLeft size={24} color={colors.textSub} />
+              <ChevronLeft size={22} color={colors.text} strokeWidth={2.5} />
             </TouchableOpacity>
           )}
 
-          <View style={styles.header}>
+          <FadeSlideIn delay={0} style={styles.brandHeader}>
+            <View style={styles.brandIconWrap}>
+              <Zap
+                size={26}
+                color={colors.onAccent}
+                fill={colors.onAccent}
+                strokeWidth={2.4}
+              />
+            </View>
+            <View style={styles.brandPill}>
+              <Text style={styles.brandPillText}>FLUX CAPTAIN</Text>
+            </View>
+          </FadeSlideIn>
+
+          <FadeSlideIn delay={70} style={styles.header}>
             <Text style={styles.title}>
-              {otpSent ? 'Verify OTP' : 'Captain Login'}
+              {otpSent ? 'Verify Captain\nCode' : 'Drive & earn\non your terms.'}
             </Text>
             <Text style={styles.subtitle}>
               {otpSent
-                ? `Code sent to +91 ${phone}`
-                : 'Enter your mobile number to continue'}
+                ? `We sent a 6-digit verification code to +91 ${phone}`
+                : 'Sign in with your captain mobile number to bid on nearby rides and track live payouts.'}
             </Text>
-          </View>
+          </FadeSlideIn>
 
-          {!otpSent ? (
-            <>
-              <View style={styles.inputContainer}>
-                <Text style={styles.label}>Mobile Number</Text>
-                <View style={styles.phoneRow}>
-                  <Text style={styles.countryCode}>+91</Text>
+          <FadeSlideIn delay={140} style={styles.card}>
+            <CardGradient
+              radius={28}
+              from="#1A1E2D"
+              to="#0E111A"
+              glow={colors.accent}
+              borderOpacity={0.28}
+            />
+
+            {!otpSent ? (
+              <>
+                <View style={styles.inputContainer}>
+                  <Text style={styles.label}>CAPTAIN MOBILE NUMBER</Text>
+                  <View
+                    style={[
+                      styles.phoneRow,
+                      phoneFocused && styles.phoneRowFocused,
+                    ]}>
+                    <View style={styles.countryPill}>
+                      <Text style={styles.countryCode}>+91</Text>
+                    </View>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="98765 43210"
+                      placeholderTextColor={colors.textMute}
+                      keyboardType="number-pad"
+                      maxLength={10}
+                      value={phone}
+                      onFocus={() => setPhoneFocused(true)}
+                      onBlur={() => setPhoneFocused(false)}
+                      onChangeText={setPhone}
+                    />
+                  </View>
+                </View>
+
+                <AnimatedPressable
+                  onPress={sendOTP}
+                  disabled={loading}
+                  style={[styles.button, loading && {opacity: 0.6}]}>
+                  {loading ? (
+                    <ActivityIndicator color={colors.onAccent} />
+                  ) : (
+                    <View style={styles.buttonInner}>
+                      <Text style={styles.buttonText}>Continue with OTP</Text>
+                      <ArrowRight
+                        size={18}
+                        color={colors.onAccent}
+                        strokeWidth={2.8}
+                      />
+                    </View>
+                  )}
+                </AnimatedPressable>
+              </>
+            ) : (
+              <>
+                <View style={styles.inputContainer}>
+                  <Text style={styles.label}>6-DIGIT VERIFICATION CODE</Text>
+                  <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={() => otpInputRef.current?.focus()}
+                    style={styles.otpContainer}>
+                    {Array.from({length: 6}).map((_, i) => {
+                      const filled = Boolean(otp[i]);
+                      const isCurrent = otp.length === i;
+                      return (
+                        <View
+                          key={i}
+                          style={[
+                            styles.otpBox,
+                            filled && styles.otpBoxFilled,
+                            isCurrent && styles.otpBoxActive,
+                          ]}>
+                          <Text style={styles.otpText}>{otp[i] ?? ''}</Text>
+                        </View>
+                      );
+                    })}
+                  </TouchableOpacity>
                   <TextInput
-                    style={styles.input}
-                    placeholder="Enter 10-digit number"
-                    placeholderTextColor={colors.textMute}
+                    ref={otpInputRef}
+                    style={styles.hiddenInput}
+                    value={otp}
+                    onChangeText={setOtp}
                     keyboardType="number-pad"
-                    maxLength={10}
-                    value={phone}
-                    onChangeText={setPhone}
+                    maxLength={6}
+                    autoFocus
                   />
                 </View>
-              </View>
-              <TouchableOpacity
-                onPress={sendOTP}
-                disabled={loading}
-                style={[styles.button, loading && {opacity: 0.5}]}>
-                {loading ? (
-                  <ActivityIndicator color={colors.onAccent} />
-                ) : (
-                  <Text style={styles.buttonText}>Send OTP</Text>
-                )}
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <View style={styles.inputContainer}>
-                <Text style={styles.label}>Enter 6-Digit Code</Text>
-                <TouchableOpacity
-                  activeOpacity={1}
-                  onPress={() => otpInputRef.current?.focus()}
-                  style={styles.otpContainer}>
-                  {Array.from({length: 6}).map((_, i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.otpBox,
-                        otp[i] ? styles.otpBoxFilled : null,
-                      ]}>
-                      <Text style={styles.otpText}>{otp[i] ?? ''}</Text>
+
+                <AnimatedPressable
+                  onPress={verifyOTP}
+                  disabled={loading}
+                  style={[styles.button, loading && {opacity: 0.6}]}>
+                  {loading ? (
+                    <ActivityIndicator color={colors.onAccent} />
+                  ) : (
+                    <View style={styles.buttonInner}>
+                      <Text style={styles.buttonText}>Go Online</Text>
+                      <ArrowRight
+                        size={18}
+                        color={colors.onAccent}
+                        strokeWidth={2.8}
+                      />
                     </View>
-                  ))}
+                  )}
+                </AnimatedPressable>
+
+                <TouchableOpacity
+                  onPress={sendOTP}
+                  disabled={loading}
+                  style={styles.resendButton}>
+                  <Text style={styles.resendText}>
+                    Didn't receive code?{' '}
+                    <Text style={styles.resendLink}>Resend OTP</Text>
+                  </Text>
                 </TouchableOpacity>
-                <TextInput
-                  ref={otpInputRef}
-                  style={styles.hiddenInput}
-                  value={otp}
-                  onChangeText={setOtp}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  autoFocus
-                />
-              </View>
+              </>
+            )}
+          </FadeSlideIn>
 
-              <TouchableOpacity
-                onPress={verifyOTP}
-                disabled={loading}
-                style={[styles.button, loading && {opacity: 0.5}]}>
-                {loading ? (
-                  <ActivityIndicator color={colors.onAccent} />
-                ) : (
-                  <Text style={styles.buttonText}>Verify & Continue</Text>
-                )}
-              </TouchableOpacity>
+          <FadeSlideIn delay={210} style={styles.trustRow}>
+            <ShieldCheck size={15} color={colors.success} />
+            <Text style={styles.trustText}>
+              Verified Captain Dispatch · Zero Hidden Fees
+            </Text>
+          </FadeSlideIn>
 
-              <TouchableOpacity onPress={sendOTP} style={styles.resendButton}>
-                <Text style={styles.resendText}>
-                  Didn't receive code?{' '}
-                  <Text style={styles.resendLink}>Resend</Text>
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
           <TouchableOpacity
             onPress={openPrivacyPolicy}
             accessibilityRole="link"
@@ -257,73 +345,211 @@ const LoginScreen = () => {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
+  ambientTop: {
+    position: 'absolute',
+    top: -120,
+    right: -80,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: 'rgba(245, 183, 0, 0.11)',
+  },
+  ambientBottom: {
+    position: 'absolute',
+    bottom: -140,
+    left: -90,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+  },
   content: {
     flexGrow: 1,
     paddingHorizontal: 24,
     justifyContent: 'center',
-    paddingBottom: 40,
+    paddingTop: 56,
+    paddingBottom: 36,
   },
-  backBtn: {position: 'absolute', top: 20, left: 24, zIndex: 10},
-  header: {marginBottom: 48},
-  title: {fontSize: 32, fontWeight: '700', color: colors.text, marginBottom: 8},
-  subtitle: {fontSize: 16, color: colors.textSub, lineHeight: 24},
-  inputContainer: {marginBottom: 32},
-  label: {fontSize: 14, fontWeight: '600', color: colors.textSub, marginBottom: 12},
+  backBtn: {
+    position: 'absolute',
+    top: 20,
+    left: 24,
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 24,
+  },
+  brandIconWrap: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 8},
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  brandPill: {
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  brandPillText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.accent,
+    letterSpacing: 1.6,
+  },
+  header: {marginBottom: 28},
+  title: {
+    fontSize: 34,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.8,
+    lineHeight: 40,
+    marginBottom: 10,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: colors.textSub,
+    lineHeight: 22,
+    fontWeight: '500',
+  },
+  card: {
+    borderRadius: 28,
+    padding: 22,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 14},
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 14,
+  },
+  inputContainer: {marginBottom: 22},
+  label: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textMute,
+    letterSpacing: 1.4,
+    marginBottom: 10,
+  },
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    borderRadius: 16,
+    backgroundColor: colors.bgElevated,
+    paddingLeft: 8,
+  },
+  phoneRowFocused: {
+    borderColor: colors.accent,
+    backgroundColor: colors.surface,
+  },
+  countryPill: {
+    backgroundColor: colors.surfaceHigh,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginRight: 10,
   },
   countryCode: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '800',
     color: colors.text,
-    paddingLeft: 16,
-    paddingRight: 12,
   },
   input: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 18,
+    fontWeight: '700',
     color: colors.text,
-    paddingVertical: 16,
-    paddingRight: 16,
+    paddingVertical: 15,
+    paddingRight: 14,
+    letterSpacing: 0.8,
   },
   button: {
     backgroundColor: colors.accent,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  buttonText: {fontSize: 16, fontWeight: '600', color: colors.onAccent},
-  otpContainer: {flexDirection: 'row', justifyContent: 'space-between'},
-  otpBox: {
-    width: 48,
-    height: 56,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
+    paddingVertical: 17,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 8},
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 8,
   },
-  otpBoxFilled: {borderColor: colors.accent, backgroundColor: colors.surfaceHigh},
-  otpText: {fontSize: 24, fontWeight: '600', color: colors.text},
+  buttonInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: colors.onAccent,
+    letterSpacing: 0.3,
+  },
+  otpContainer: {flexDirection: 'row', justifyContent: 'space-between', gap: 6},
+  otpBox: {
+    flex: 1,
+    height: 58,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bgElevated,
+  },
+  otpBoxActive: {borderColor: colors.accent},
+  otpBoxFilled: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
+  },
+  otpText: {fontSize: 22, fontWeight: '900', color: colors.text},
   hiddenInput: {position: 'absolute', opacity: 0},
-  resendButton: {alignItems: 'center', marginTop: 24},
-  resendText: {fontSize: 14, color: colors.textSub},
-  resendLink: {color: colors.accent, fontWeight: '600'},
+  resendButton: {alignItems: 'center', marginTop: 18},
+  resendText: {fontSize: 13.5, color: colors.textSub, fontWeight: '600'},
+  resendLink: {color: colors.accent, fontWeight: '800'},
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 22,
+  },
+  trustText: {fontSize: 12.5, color: colors.textMute, fontWeight: '600'},
   privacyLink: {
     alignSelf: 'center',
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    marginTop: 16,
+    marginTop: 8,
   },
-  privacyLinkText: {fontSize: 14, color: colors.textSub, textDecorationLine: 'underline'},
+  privacyLinkText: {
+    fontSize: 13.5,
+    color: colors.textSub,
+    textDecorationLine: 'underline',
+    fontWeight: '600',
+  },
 });
 
 export default LoginScreen;

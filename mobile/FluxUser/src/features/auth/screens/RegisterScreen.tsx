@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -20,9 +19,15 @@ import {loginSuccess} from '../../../store/slices/authSlice';
 import {RootState, AppDispatch} from '../../../store';
 import api from '../../../config/api';
 import {USER_PROFILE_KEY} from '../../../constants/storageKeys';
-import {User, Camera} from 'lucide-react-native';
+import {User, Camera, Phone, Sparkles, ArrowRight} from 'lucide-react-native';
 import {colors} from '../../../theme';
 import {openPrivacyPolicy} from '../../../utils/legalLinks';
+import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  FadeSlideIn,
+} from '../../../components/MotionPrimitives';
+import {showFluxAlert} from '../../../context/AlertContext';
 
 const RegisterScreen = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -62,7 +67,7 @@ const RegisterScreen = () => {
         },
       });
       return typeof response.data === 'string' ? response.data : null;
-    } catch (e) {
+    } catch {
       console.warn('Photo upload failed, continuing without photo');
       return null;
     } finally {
@@ -72,10 +77,11 @@ const RegisterScreen = () => {
 
   const handleRegister = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
-      Alert.alert(
-        'Error',
-        'Please enter your full name (at least 2 characters)',
-      );
+      showFluxAlert({
+        title: 'Name Required',
+        message: 'Please enter your full name (at least 2 characters).',
+        variant: 'warning',
+      });
       return;
     }
     setLoading(true);
@@ -108,10 +114,11 @@ const RegisterScreen = () => {
         }),
       );
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Registration failed',
-      );
+      showFluxAlert({
+        title: 'Registration Failed',
+        message: error.response?.data?.message || 'Unable to complete profile',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -119,64 +126,92 @@ const RegisterScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.ambientTop} pointerEvents="none" />
       <KeyboardAvoidingView
         style={{flex: 1}}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Complete Profile</Text>
-          <Text style={styles.subtitle}>
-            Just a few details to get you started
-          </Text>
-
-          {/* Profile Photo */}
-          <TouchableOpacity onPress={pickPhoto} style={styles.photoContainer}>
-            {photoUri ? (
-              <Image source={{uri: photoUri}} style={styles.photo} />
-            ) : (
-              <View style={styles.photoPlaceholder}>
-                <User size={48} color={colors.textMute} />
-              </View>
-            )}
-            <View style={styles.cameraBtn}>
-              <Camera size={18} color={colors.onAccent} />
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <FadeSlideIn delay={0} style={styles.header}>
+            <View style={styles.badge}>
+              <Sparkles size={13} color={colors.accent} />
+              <Text style={styles.badgeText}>FINAL STEP</Text>
             </View>
-          </TouchableOpacity>
-          <Text style={styles.photoHint}>
-            Tap to add profile photo (optional)
-          </Text>
+            <Text style={styles.title}>Complete your profile</Text>
+            <Text style={styles.subtitle}>
+              Personalize your Flux account so captains recognize you on pickup.
+            </Text>
+          </FadeSlideIn>
 
-          {/* Full Name */}
-          <View style={styles.inputWrapper}>
-            <Text style={styles.label}>Full Name *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your full name"
-              placeholderTextColor={colors.textMute}
-              value={fullName}
-              onChangeText={setFullName}
-              autoCapitalize="words"
-              autoFocus
+          <FadeSlideIn delay={90} style={styles.card}>
+            <CardGradient
+              radius={28}
+              from="#1A1E2D"
+              to="#0E111A"
+              glow={colors.accent}
+              borderOpacity={0.25}
             />
-          </View>
 
-          <View style={styles.infoBox}>
-            <Text style={styles.infoText}>📱 Mobile: {pendingPhone}</Text>
-          </View>
+            <TouchableOpacity
+              onPress={pickPhoto}
+              activeOpacity={0.85}
+              style={styles.photoContainer}>
+              {photoUri ? (
+                <Image source={{uri: photoUri}} style={styles.photo} />
+              ) : (
+                <View style={styles.photoPlaceholder}>
+                  <User size={42} color={colors.textMute} />
+                </View>
+              )}
+              <View style={styles.cameraBtn}>
+                <Camera size={16} color={colors.onAccent} strokeWidth={2.5} />
+              </View>
+            </TouchableOpacity>
+            <Text style={styles.photoHint}>
+              Tap to add a profile photo (optional)
+            </Text>
 
-          <TouchableOpacity
-            onPress={handleRegister}
-            disabled={loading || uploading}
-            style={[styles.btn, (loading || uploading) && {opacity: 0.6}]}>
-            {loading || uploading ? (
-              <ActivityIndicator color={colors.onAccent} />
-            ) : (
-              <Text style={styles.btnText}>
-                {uploading ? 'Uploading...' : 'GET STARTED'}
-              </Text>
-            )}
-          </TouchableOpacity>
+            <View style={styles.inputWrapper}>
+              <Text style={styles.label}>FULL NAME *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your full name"
+                placeholderTextColor={colors.textMute}
+                value={fullName}
+                onChangeText={setFullName}
+                autoCapitalize="words"
+                autoFocus
+              />
+            </View>
+
+            <View style={styles.infoBox}>
+              <Phone size={16} color={colors.accent} />
+              <Text style={styles.infoText}>{pendingPhone}</Text>
+            </View>
+
+            <AnimatedPressable
+              onPress={handleRegister}
+              disabled={loading || uploading}
+              style={[styles.btn, (loading || uploading) && {opacity: 0.6}]}>
+              {loading || uploading ? (
+                <ActivityIndicator color={colors.onAccent} />
+              ) : (
+                <View style={styles.btnInner}>
+                  <Text style={styles.btnText}>
+                    {uploading ? 'Uploading...' : 'Start Riding'}
+                  </Text>
+                  <ArrowRight
+                    size={18}
+                    color={colors.onAccent}
+                    strokeWidth={2.8}
+                  />
+                </View>
+              )}
+            </AnimatedPressable>
+          </FadeSlideIn>
+
           <TouchableOpacity
             onPress={openPrivacyPolicy}
             accessibilityRole="link"
@@ -192,114 +227,163 @@ const RegisterScreen = () => {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
-  content: {flexGrow: 1, paddingHorizontal: 28, justifyContent: 'center'},
+  ambientTop: {
+    position: 'absolute',
+    top: -110,
+    left: -70,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: 'rgba(245, 183, 0, 0.10)',
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'center',
+    paddingVertical: 32,
+  },
+  header: {alignItems: 'center', marginBottom: 24},
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginBottom: 14,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.accent,
+    letterSpacing: 1.4,
+  },
   title: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '900',
     color: colors.text,
     marginBottom: 8,
     textAlign: 'center',
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 15,
-    color: colors.textMute,
-    fontWeight: '600',
-    marginBottom: 40,
+    fontSize: 14.5,
+    color: colors.textSub,
+    fontWeight: '500',
     textAlign: 'center',
+    lineHeight: 21,
+  },
+  card: {
+    borderRadius: 28,
+    padding: 22,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
   },
   photoContainer: {alignSelf: 'center', marginBottom: 8, position: 'relative'},
   photo: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    borderWidth: 4,
+    width: 108,
+    height: 108,
+    borderRadius: 36,
+    borderWidth: 3,
     borderColor: colors.accent,
   },
   photoPlaceholder: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 2,
-    borderColor: colors.border,
+    width: 108,
+    height: 108,
+    borderRadius: 36,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cameraBtn: {
     position: 'absolute',
-    bottom: 4,
-    right: 4,
+    bottom: -4,
+    right: -4,
     backgroundColor: colors.accent,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: colors.bg,
+    borderColor: colors.surface,
   },
   photoHint: {
     textAlign: 'center',
     color: colors.textMute,
     fontSize: 12,
     fontWeight: '600',
-    marginBottom: 32,
+    marginBottom: 24,
   },
-  inputWrapper: {marginBottom: 16},
+  inputWrapper: {marginBottom: 14},
   label: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: colors.textSub,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textMute,
+    letterSpacing: 1.3,
     marginBottom: 8,
   },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.bgElevated,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    fontSize: 18,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    fontSize: 17,
     fontWeight: '700',
     color: colors.text,
   },
   infoBox: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.bgElevated,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    marginBottom: 22,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  infoText: {fontSize: 15, color: colors.textSub, fontWeight: '700'},
+  infoText: {fontSize: 14.5, color: colors.textSub, fontWeight: '700'},
   btn: {
     backgroundColor: colors.accent,
     borderRadius: 16,
-    paddingVertical: 20,
+    paddingVertical: 17,
     alignItems: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.accent,
     shadowOffset: {width: 0, height: 8},
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 8,
   },
+  btnInner: {flexDirection: 'row', alignItems: 'center', gap: 8},
   btnText: {
     fontSize: 16,
     fontWeight: '900',
     color: colors.onAccent,
-    letterSpacing: 1,
+    letterSpacing: 0.4,
   },
   privacyLink: {
     alignSelf: 'center',
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    marginTop: 16,
+    marginTop: 14,
   },
-  privacyLinkText: {fontSize: 14, color: colors.textSub, textDecorationLine: 'underline'},
+  privacyLinkText: {
+    fontSize: 13.5,
+    color: colors.textSub,
+    textDecorationLine: 'underline',
+    fontWeight: '600',
+  },
 });
 
 export default RegisterScreen;

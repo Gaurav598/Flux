@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   SafeAreaView,
   StyleSheet,
   Modal,
@@ -31,6 +30,8 @@ import {useNavigation} from '@react-navigation/native';
 import api from '../config/api';
 import {colors, getVehicleImage, normalizeVehicleId} from '../theme';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 import {openPrivacyPolicy, openSupportEmail} from '../utils/legalLinks';
 
 const RIDER_VEHICLE_TYPES = [
@@ -76,13 +77,14 @@ const ProfileScreen = () => {
   }, [loadProfile]);
 
   const handleLogout = () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout from Captain account?',
-      [
+    showFluxAlert({
+      title: 'Sign Out Captain?',
+      message: 'Are you sure you want to sign out of your Flux Captain account?',
+      variant: 'confirm',
+      buttons: [
         {text: 'Cancel', style: 'cancel'},
         {
-          text: 'Logout',
+          text: 'Sign Out',
           style: 'destructive',
           onPress: async () => {
             await AsyncStorage.clear();
@@ -90,12 +92,16 @@ const ProfileScreen = () => {
           },
         },
       ],
-    );
+    });
   };
 
   const handleSaveProfile = async () => {
     if (!form.fullName.trim()) {
-      Alert.alert('Error', 'Name is required');
+      showFluxAlert({
+        title: 'Name Required',
+        message: 'Please enter your full name before saving.',
+        variant: 'warning',
+      });
       return;
     }
     setSaving(true);
@@ -108,12 +114,17 @@ const ProfileScreen = () => {
       });
       setEditVisible(false);
       await loadProfile();
-      Alert.alert('Success', 'Profile updated successfully');
+      showFluxAlert({
+        title: 'Profile Updated',
+        message: 'Your captain profile and vehicle details have been saved.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to update profile',
-      );
+      showFluxAlert({
+        title: 'Update Failed',
+        message: error.response?.data?.message || 'Failed to update profile',
+        variant: 'error',
+      });
     } finally {
       setSaving(false);
     }
@@ -214,9 +225,8 @@ const ProfileScreen = () => {
           <Text style={styles.sectionTitle}>Account Settings</Text>
 
           {menuItems.map(item => (
-            <TouchableOpacity
+            <AnimatedPressable
               key={item.label}
-              activeOpacity={0.7}
               onPress={item.onPress}
               accessibilityRole={item.label === 'Privacy Policy' ? 'link' : 'button'}
               accessibilityLabel={item.label}
@@ -228,16 +238,15 @@ const ProfileScreen = () => {
               style={styles.menuItem}>
               <CardGradient radius={18} />
               <View
-                style={[styles.menuIcon, {backgroundColor: `${item.color}15`}]}>
+                style={[styles.menuIcon, {backgroundColor: `${item.color}1C`}]}>
                 <item.icon size={20} color={item.color} strokeWidth={2.5} />
               </View>
               <Text style={styles.menuLabel}>{item.label}</Text>
               <ChevronRight size={18} color={colors.textMute} strokeWidth={3} />
-            </TouchableOpacity>
+            </AnimatedPressable>
           ))}
 
-          <TouchableOpacity
-            activeOpacity={0.7}
+          <AnimatedPressable
             onPress={handleLogout}
             style={styles.logoutBtn}>
             <View style={styles.logoutIcon}>
@@ -245,7 +254,7 @@ const ProfileScreen = () => {
             </View>
             <Text style={styles.logoutText}>Sign Out</Text>
             <ChevronRight size={18} color={colors.danger} strokeWidth={3} />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
       </ScrollView>
 

@@ -20,17 +20,17 @@ const AppContent = () => {
           flex: 1,
           justifyContent: 'center',
           alignItems: 'center',
-          backgroundColor: '#000',
+          backgroundColor: '#07080C',
         }}>
-        <StatusBar barStyle="light-content" backgroundColor="#000" />
-        <ActivityIndicator size="large" color="#EAB308" />
+        <StatusBar barStyle="light-content" backgroundColor="#07080C" />
+        <ActivityIndicator size="large" color="#F5B700" />
       </View>
     );
   }
 
   return (
     <>
-      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <StatusBar barStyle="light-content" backgroundColor="#07080C" />
       <AppNavigator />
     </>
   );

@@ -1,39 +1,46 @@
 /**
- * Flux — shared dark "black Uber" theme.
- * Use these tokens across all screens so the look stays consistent.
+ * Flux — Obsidian & Electric Volt design system.
+ * Shared tokens across FluxUser, FluxRider, and Admin Command Center.
  */
 export const colors = {
-  // Surfaces
-  bg: '#000000', // app background (pure black, Uber dark)
-  surface: '#1A1A1B', // cards / sheets (Uber backgroundSecondary)
-  surfaceAlt: '#242426', // inputs, secondary cards
-  surfaceHigh: '#2E2E31', // pressed / elevated
-  border: '#2A2A2C', // hairline borders (Uber borderOpaque)
-  borderStrong: '#3A3A3D',
+  // Deep obsidian surfaces (richer than flat black, crisp OLED elevation)
+  bg: '#07080C',
+  bgElevated: '#0C0E15',
+  surface: '#10121A',
+  surfaceAlt: '#171A25',
+  surfaceHigh: '#202535',
+  border: '#232738',
+  borderStrong: '#343A52',
 
-  // Text (Uber content tokens)
-  text: '#FFFFFF', // contentPrimary
-  textSub: '#B0B0B0', // contentSecondary
-  textMute: '#8A8A8A', // contentTertiary
-  textFaint: '#5A5A5A',
+  // Typography hierarchy
+  text: '#F8FAFC',
+  textSub: '#A6AEC4',
+  textMute: '#727B94',
+  textFaint: '#4A5168',
 
-  // Primary accent — Uber monochrome: white surface, black content.
-  accent: '#FFFFFF',
-  accentDark: '#E6E6E6',
-  accentSoft: 'rgba(255,255,255,0.10)',
-  onAccent: '#000000',
+  // Signature Flux Electric Volt accent
+  accent: '#F5B700',
+  accentDark: '#D99B00',
+  accentLight: '#FCD34D',
+  accentSoft: 'rgba(245, 183, 0, 0.14)',
+  accentBorder: 'rgba(245, 183, 0, 0.34)',
+  accentGlow: 'rgba(245, 183, 0, 0.32)',
+  onAccent: '#07080C',
 
-  // Semantic (used sparingly, Uber-style)
-  success: '#36C271', // Uber positive green
-  successSoft: 'rgba(54,194,113,0.16)',
-  danger: '#E5484D',
-  dangerSoft: 'rgba(229,72,77,0.16)',
-  info: '#3B82F6',
-  warning: '#F5A623',
+  // Semantic & kinetic telemetry colors
+  success: '#10B981',
+  successSoft: 'rgba(16, 185, 129, 0.15)',
+  danger: '#F43F5E',
+  dangerSoft: 'rgba(244, 63, 94, 0.15)',
+  dangerBorder: 'rgba(244, 63, 94, 0.38)',
+  info: '#38BDF8',
+  infoSoft: 'rgba(56, 189, 248, 0.15)',
+  warning: '#FB923C',
+  warningSoft: 'rgba(251, 146, 60, 0.15)',
 
   // Map route / markers
-  routeGreen: '#22C55E',
-  routeRed: '#EF4444',
+  routeGreen: '#10B981',
+  routeRed: '#F43F5E',
 
   white: '#FFFFFF',
   black: '#000000',
@@ -42,7 +49,7 @@ export const colors = {
 export const radius = {
   sm: 12,
   md: 16,
-  lg: 20,
+  lg: 22,
   xl: 28,
   pill: 999,
 };
@@ -64,9 +71,6 @@ export const userMarkerImage = require('../../assets/icons/user.png');
 
 /**
  * Top-down / bottom-view vehicle art used for the MOVING marker on the map.
- * `baseAngle` = the compass direction the vehicle's FRONT points in the source
- * image (0 = front faces up/north, 180 = front faces down/south). The marker
- * rotates by (travelBearing - baseAngle) so the front always faces the road.
  */
 export const mapVehicleIcons: Record<string, {source: any; baseAngle: number}> = {
   bike: {source: require('../../assets/mapicons/BikeTopView.png'), baseAngle: 0},
@@ -80,8 +84,7 @@ export const getMapVehicle = (id?: string) =>
   (id && mapVehicleIcons[id]) || mapVehicleIcons.bike;
 
 /**
- * Normalize any backend vehicle/service string (e.g. "BIKE", "Auto",
- * "CAR", "PARCEL") into one of our vehicle image ids.
+ * Normalize any backend vehicle/service string into one of our vehicle image ids.
  */
 export const normalizeVehicleId = (raw?: string): string => {
   const v = String(raw || '').toLowerCase();
@@ -104,31 +107,29 @@ export const normalizeVehicleId = (raw?: string): string => {
 };
 
 /**
- * Balanced "graphite" map for react-native-maps `customMapStyle`.
- * Mid-gray land with clearly lighter roads + distinguishable water, so the map
- * stays on-brand dark yet remains readable in BRIGHT DAYLIGHT and at night
- * (not pitch black, not blinding white).
+ * Refined Midnight Obsidian Google Maps theme: high daylight/night readability,
+ * subtle navy water, crisp arterial geometry, zero visual clutter.
  */
 export const darkMapStyle = [
-  {elementType: 'geometry', stylers: [{color: '#33363b'}]},
+  {elementType: 'geometry', stylers: [{color: '#1b202d'}]},
   {elementType: 'labels.icon', stylers: [{visibility: 'off'}]},
-  {elementType: 'labels.text.fill', stylers: [{color: '#d4d6da'}]},
-  {elementType: 'labels.text.stroke', stylers: [{color: '#2a2c30'}]},
-  {featureType: 'administrative', elementType: 'geometry', stylers: [{color: '#52555c'}]},
-  {featureType: 'administrative.country', elementType: 'labels.text.fill', stylers: [{color: '#b6b9bf'}]},
-  {featureType: 'poi', elementType: 'labels.text.fill', stylers: [{color: '#aeb1b7'}]},
-  {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#33503b'}]},
-  {featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{color: '#8fb796'}]},
-  {featureType: 'road', elementType: 'geometry', stylers: [{color: '#5a5e65'}]},
-  {featureType: 'road', elementType: 'geometry.stroke', stylers: [{color: '#43464c'}]},
-  {featureType: 'road', elementType: 'labels.text.fill', stylers: [{color: '#e6e7ea'}]},
-  {featureType: 'road.arterial', elementType: 'geometry', stylers: [{color: '#62666d'}]},
-  {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#74787f'}]},
-  {featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{color: '#54585e'}]},
-  {featureType: 'transit', elementType: 'geometry', stylers: [{color: '#4a4d53'}]},
-  {featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{color: '#c2c4c9'}]},
-  {featureType: 'water', elementType: 'geometry', stylers: [{color: '#2c4a5c'}]},
-  {featureType: 'water', elementType: 'labels.text.fill', stylers: [{color: '#9bc1d4'}]},
+  {elementType: 'labels.text.fill', stylers: [{color: '#cbd5e1'}]},
+  {elementType: 'labels.text.stroke', stylers: [{color: '#121620'}]},
+  {featureType: 'administrative', elementType: 'geometry', stylers: [{color: '#343c52'}]},
+  {featureType: 'administrative.country', elementType: 'labels.text.fill', stylers: [{color: '#94a3b8'}]},
+  {featureType: 'poi', elementType: 'labels.text.fill', stylers: [{color: '#94a3b8'}]},
+  {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#18332c'}]},
+  {featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{color: '#6ee7b7'}]},
+  {featureType: 'road', elementType: 'geometry', stylers: [{color: '#2e3548'}]},
+  {featureType: 'road', elementType: 'geometry.stroke', stylers: [{color: '#202636'}]},
+  {featureType: 'road', elementType: 'labels.text.fill', stylers: [{color: '#e2e8f0'}]},
+  {featureType: 'road.arterial', elementType: 'geometry', stylers: [{color: '#3a435b'}]},
+  {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#4c5673'}]},
+  {featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{color: '#30384e'}]},
+  {featureType: 'transit', elementType: 'geometry', stylers: [{color: '#2b3245'}]},
+  {featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{color: '#94a3b8'}]},
+  {featureType: 'water', elementType: 'geometry', stylers: [{color: '#102638'}]},
+  {featureType: 'water', elementType: 'labels.text.fill', stylers: [{color: '#7dd3fc'}]},
 ];
 
 export default colors;

@@ -14,30 +14,63 @@ body,
 
 body {
   margin: 0;
-  background-color: #09090b;
-  color: #fafafa;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
-    'Helvetica Neue', sans-serif;
+  background-color: #07080c;
+  color: #f8fafc;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', 'Roboto', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+@layer components {
+  .glass-card {
+    @apply relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-ink-850/90 to-ink-900/95 shadow-card backdrop-blur-xl transition-all duration-300;
+  }
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    pointer-events: none;
+  }
+  .glass-card-hover {
+    @apply hover:border-brand-400/30 hover:-translate-y-0.5;
+  }
+  .shimmer-bar {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 25%,
+      rgba(255, 255, 255, 0.09) 50%,
+      rgba(255, 255, 255, 0.03) 75%
+    );
+    background-size: 800px 100%;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
-  border-radius: 8px;
-  border: 2px solid #09090b;
+  background: #252a3d;
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: #363d57;
 }
 
 * {
-  scrollbar-color: #27272a transparent;
+  scrollbar-color: #252a3d transparent;
 }

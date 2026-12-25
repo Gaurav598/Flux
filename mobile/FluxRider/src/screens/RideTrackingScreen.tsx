@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Alert,
   useWindowDimensions,
   Platform,
   Linking,
@@ -22,6 +21,8 @@ import {
 } from '../components/MapMarkers';
 import {getDrivingRoute} from '../services/directionsService';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, PulseDot} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   clearLocationWatch,
   watchLocation,
@@ -112,22 +113,31 @@ const RideTrackingScreen = () => {
         stopLocationTracking();
         if (!terminalHandled.current) {
           terminalHandled.current = true;
-          Alert.alert(
-            authoritativeStatus === 'COMPLETED'
-              ? 'Ride Completed'
-              : 'Booking Cancelled',
-            authoritativeStatus === 'COMPLETED'
-              ? 'This ride is complete.'
-              : 'This booking is no longer active.',
-            [{text: 'OK', onPress: () => (navigation as any).replace('Home')}],
-          );
+          showFluxAlert({
+            title:
+              authoritativeStatus === 'COMPLETED'
+                ? 'Ride Completed'
+                : 'Booking Cancelled',
+            message:
+              authoritativeStatus === 'COMPLETED'
+                ? 'This trip is complete and earnings have been recorded.'
+                : 'This booking is no longer active.',
+            variant: authoritativeStatus === 'COMPLETED' ? 'success' : 'warning',
+            buttons: [
+              {text: 'Back to Home', onPress: () => (navigation as any).replace('Home')},
+            ],
+          });
         }
         return;
       }
       setBooking(response.data);
       const status = response.data?.status;
       if (status === 'CANCELLED_BY_USER' || status === 'CANCELLED') {
-        Alert.alert('Ride Cancelled', 'The user has cancelled the ride.');
+        showFluxAlert({
+          title: 'Passenger Cancelled',
+          message: 'The passenger has cancelled this ride.',
+          variant: 'warning',
+        });
         (navigation as any).replace('Home');
         return;
       }
@@ -179,9 +189,14 @@ const RideTrackingScreen = () => {
 
   useEffect(() => {
     if (!resolvedBookingId && !params.booking) {
-      Alert.alert('Ride not found', 'Unable to load ride details.', [
-        {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-      ]);
+      showFluxAlert({
+        title: 'Ride Not Found',
+        message: 'Unable to load active ride details.',
+        variant: 'error',
+        buttons: [
+          {text: 'Back to Home', onPress: () => (navigation as any).replace('Home')},
+        ],
+      });
       return;
     }
     fetchBookingDetails();
@@ -300,10 +315,12 @@ const RideTrackingScreen = () => {
         setBooking(response.data);
         setRideStatus('RIDER_EN_ROUTE');
       } catch (error) {
-        Alert.alert(
-          'Unable to start navigation',
-          'We could not update the ride. Check your connection and try again.',
-        );
+        showFluxAlert({
+          title: 'Navigation Error',
+          message:
+            'We could not update the ride status. Check your connection and try again.',
+          variant: 'error',
+        });
         return;
       } finally {
         setLoading(false);
@@ -322,32 +339,50 @@ const RideTrackingScreen = () => {
 
   const handleCancelRide = () => {
     if (rideStatus === 'IN_PROGRESS') {
-      Alert.alert(
-        'Cannot Cancel',
-        'Cannot cancel a ride that is already in progress.',
-      );
+      showFluxAlert({
+        title: 'Trip In Progress',
+        message: 'Cannot cancel a ride that has already started.',
+        variant: 'warning',
+      });
       return;
     }
-    Alert.alert('Cancel Ride', 'Are you sure you want to cancel this ride?', [
-      {text: 'No', style: 'cancel'},
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.post(`/bookings/${resolvedBookingId}/cancel`, null, {
-              params: {reason: 'Rider cancelled', byUser: false},
-            });
-            stopLocationTracking();
-            Alert.alert('Cancelled', 'Ride cancelled.', [
-              {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-            ]);
-          } catch (e) {
-            Alert.alert('Error', 'Failed to cancel ride.');
-          }
+    showFluxAlert({
+      title: 'Cancel Ride?',
+      message: 'Are you sure you want to cancel this passenger pickup?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Ride', style: 'cancel'},
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.post(`/bookings/${resolvedBookingId}/cancel`, null, {
+                params: {reason: 'Rider cancelled', byUser: false},
+              });
+              stopLocationTracking();
+              showFluxAlert({
+                title: 'Ride Cancelled',
+                message: 'The passenger has been notified.',
+                variant: 'info',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message: 'Failed to cancel ride. Please try again.',
+                variant: 'error',
+              });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleArrived = async () => {
@@ -358,12 +393,17 @@ const RideTrackingScreen = () => {
       );
       setRideStatus('RIDER_ARRIVED');
       setBooking(response.data);
-      Alert.alert('Success', 'User has been notified. OTP generated.');
+      showFluxAlert({
+        title: 'Arrival Confirmed',
+        message: 'Passenger has been notified. Ask them for the 4-digit OTP.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to mark arrival',
-      );
+      showFluxAlert({
+        title: 'Update Failed',
+        message: error.response?.data?.message || 'Failed to mark arrival',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -371,7 +411,11 @@ const RideTrackingScreen = () => {
 
   const handleVerifyOtp = async () => {
     if (otp.length !== 4) {
-      Alert.alert('Invalid OTP', 'Please enter the 4-digit OTP');
+      showFluxAlert({
+        title: 'Invalid OTP',
+        message: 'Please enter the 4-digit boarding OTP from the passenger.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -387,41 +431,62 @@ const RideTrackingScreen = () => {
       setRideStatus('IN_PROGRESS');
       setBooking(response.data);
       setOtp('');
-      Alert.alert('Ride Started', 'Navigate to drop location');
+      showFluxAlert({
+        title: 'Trip Started',
+        message: 'OTP verified. Navigate safely to the drop location.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Invalid OTP',
-        error.response?.data?.message || 'Please check the OTP and try again',
-      );
+      showFluxAlert({
+        title: 'Incorrect OTP',
+        message:
+          error.response?.data?.message || 'Please check the OTP and try again',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
   };
 
   const handleCompleteRide = async () => {
-    Alert.alert('Complete Ride', 'Have you reached the drop location?', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Complete',
-        onPress: async () => {
-          try {
-            setLoading(true);
-            await api.post(`/bookings/${resolvedBookingId}/complete`);
-            stopLocationTracking();
-            Alert.alert('Success', 'Ride completed successfully!', [
-              {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-            ]);
-          } catch (error: any) {
-            Alert.alert(
-              'Error',
-              error.response?.data?.message || 'Failed to complete ride',
-            );
-          } finally {
-            setLoading(false);
-          }
+    showFluxAlert({
+      title: 'Complete Ride?',
+      message: 'Confirm that you have dropped the passenger at their destination.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Not Yet', style: 'cancel'},
+        {
+          text: 'Complete Trip',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              await api.post(`/bookings/${resolvedBookingId}/complete`);
+              stopLocationTracking();
+              showFluxAlert({
+                title: 'Trip Completed!',
+                message: 'Awesome work! Fare has been added to your earnings.',
+                variant: 'success',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch (error: any) {
+              showFluxAlert({
+                title: 'Completion Failed',
+                message:
+                  error.response?.data?.message || 'Failed to complete ride',
+                variant: 'error',
+              });
+            } finally {
+              setLoading(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleCallUser = () => {
@@ -503,8 +568,10 @@ const RideTrackingScreen = () => {
         ]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.statusBadge}>
-          <View
-            style={[styles.statusDot, {backgroundColor: getStatusColor()}]}
+          <PulseDot
+            color={getStatusColor()}
+            size={8}
+            style={{marginRight: 9}}
           />
           <Text style={styles.statusText}>{getStatusText()}</Text>
         </View>
@@ -575,22 +642,22 @@ const RideTrackingScreen = () => {
         </View>
 
         {/* 3D Navigation Button */}
-        <TouchableOpacity
+        <AnimatedPressable
           style={styles.navBtn}
           onPress={handleOpenNavigation}
           disabled={loading}>
           <Navigation size={18} color={colors.onAccent} />
           <Text style={styles.navBtnText}>Open Navigation</Text>
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {(rideStatus === 'ACCEPTED' || rideStatus === 'RIDER_EN_ROUTE') && (
-          <TouchableOpacity
-            style={[styles.actionBtn, {backgroundColor: '#10B981'}]}
+          <AnimatedPressable
+            style={[styles.actionBtn, {backgroundColor: colors.success}]}
             onPress={handleArrived}
             disabled={loading}>
             <CheckCircle size={20} color="white" />
             <Text style={styles.actionBtnText}>I've Arrived</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         )}
 
         {rideStatus === 'RIDER_ARRIVED' && (

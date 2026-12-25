@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   ScrollView,
   Animated,
-  Alert,
   Linking,
   SafeAreaView,
   StyleSheet,
@@ -45,6 +44,11 @@ import {
   UserLocationMarker,
 } from '../../../components/MapMarkers';
 import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  PulseDot,
+} from '../../../components/MotionPrimitives';
+import {showFluxAlert} from '../../../context/AlertContext';
 import {safeErrorMessage} from '../../../utils/safeErrorMessage';
 
 type RootStackParamList = {
@@ -136,15 +140,20 @@ export default function TrackingScreen() {
         !cancellationHandledRef.current
       ) {
         cancellationHandledRef.current = true;
-        Alert.alert(
-          status === 'CANCELLED_BY_RIDER'
-            ? 'Rider Cancelled'
-            : 'Booking Cancelled',
-          status === 'CANCELLED_BY_RIDER'
-            ? 'The rider has cancelled this booking. You can create a new request from Home.'
-            : 'This booking is no longer active.',
-          [{text: 'OK', onPress: () => navigation.navigate('UserHome')}],
-        );
+        showFluxAlert({
+          title:
+            status === 'CANCELLED_BY_RIDER'
+              ? 'Captain Cancelled'
+              : 'Booking Cancelled',
+          message:
+            status === 'CANCELLED_BY_RIDER'
+              ? 'Your captain cancelled this booking. You can request another ride immediately from Home.'
+              : 'This booking is no longer active.',
+          variant: 'warning',
+          buttons: [
+            {text: 'Back to Home', onPress: () => navigation.navigate('UserHome')},
+          ],
+        });
         return;
       }
 
@@ -360,43 +369,57 @@ export default function TrackingScreen() {
   };
 
   const handleCancel = async () => {
-    Alert.alert('Cancel Ride', 'Are you sure you want to cancel this ride?', [
-      {text: 'No', style: 'cancel'},
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            setCancelling(true);
-            await cancelRide(rideId, 'User cancelled');
-            navigation.navigate('UserHome');
-          } catch (error: any) {
-            Alert.alert('Error', safeErrorMessage(error, 'Failed to cancel ride'));
-          } finally {
-            setCancelling(false);
-          }
+    showFluxAlert({
+      title: 'Cancel Ride?',
+      message: 'Are you sure you want to cancel your active ride?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Ride', style: 'cancel'},
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setCancelling(true);
+              await cancelRide(rideId, 'User cancelled');
+              navigation.navigate('UserHome');
+            } catch (error: any) {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message: safeErrorMessage(error, 'Failed to cancel ride'),
+                variant: 'error',
+              });
+            } finally {
+              setCancelling(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleSos = () => {
-    Alert.alert(
-      'Emergency SOS',
-      'Call emergency services (112) now?',
-      [
+    showFluxAlert({
+      title: 'Emergency SOS',
+      message: 'Connect directly with emergency response services (112) right now?',
+      variant: 'error',
+      buttons: [
         {text: 'Cancel', style: 'cancel'},
         {
           text: 'Call 112',
           style: 'destructive',
           onPress: () => {
             Linking.openURL('tel:112').catch(() =>
-              Alert.alert('Error', 'Unable to open phone dialer.'),
+              showFluxAlert({
+                title: 'Dialer Unavailable',
+                message: 'Unable to open phone dialer on this device.',
+                variant: 'error',
+              }),
             );
           },
         },
       ],
-    );
+    });
   };
 
   if (phase === 'completed') {
@@ -461,11 +484,10 @@ export default function TrackingScreen() {
         </TouchableOpacity>
 
         <View style={styles.statusBadge}>
-          <View
-            style={[
-              styles.statusDot,
-              {backgroundColor: phase === 'arrived' ? colors.success : colors.accent},
-            ]}
+          <PulseDot
+            color={phase === 'arrived' ? colors.success : colors.accent}
+            size={8}
+            style={{marginRight: 9}}
           />
           <Text style={styles.statusText}>
             {phase === 'pickup'
@@ -474,11 +496,11 @@ export default function TrackingScreen() {
               ? 'En Route'
               : 'Arrived'}
           </Text>
-          <Text style={styles.statusText}>
+          <Text style={styles.statusTextMuted}>
             {realtimeConnected
               ? locationIsFresh
                 ? ' · Live'
-                : ' · Location stale'
+                : ' · Stale GPS'
               : ' · Reconnecting'}
           </Text>
         </View>
@@ -648,10 +670,14 @@ const CompletedScreen = ({rideId, rider, fare, _from, _to, navigation}: any) => 
       }
       setSubmitted(true);
     } catch (error: any) {
-      Alert.alert(
-        'Rating Failed',
-        safeErrorMessage(error, 'Could not submit your rating. Please try again.'),
-      );
+      showFluxAlert({
+        title: 'Rating Failed',
+        message: safeErrorMessage(
+          error,
+          'Could not submit your rating. Please try again.',
+        ),
+        variant: 'error',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -829,23 +855,30 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   statusBadge: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(16, 18, 26, 0.92)',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
+    paddingVertical: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     flexDirection: 'row',
     alignItems: 'center',
-    elevation: 5,
+    elevation: 8,
   },
   statusDot: {width: 8, height: 8, borderRadius: 4, marginRight: 8},
   statusText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
     color: colors.text,
     textTransform: 'uppercase',
     letterSpacing: 1,
+  },
+  statusTextMuted: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSub,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   bottomContainer: {
     position: 'absolute',

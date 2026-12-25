@@ -10,6 +10,7 @@ import {
   NotificationProvider,
   useNotification,
 } from '../context/NotificationContext';
+import {FluxAlertProvider} from '../context/AlertContext';
 import {setupNotificationListeners} from '../services/notificationService';
 import PopupNotifications from '../components/PopupNotifications';
 import api from '../config/api';
@@ -209,9 +210,11 @@ const NavigationContent = () => {
 const AppNavigator = () => {
   return (
     <NavigationContainer ref={navigationRef}>
-      <NotificationProvider>
-        <NavigationContent />
-      </NotificationProvider>
+      <FluxAlertProvider>
+        <NotificationProvider>
+          <NavigationContent />
+        </NotificationProvider>
+      </FluxAlertProvider>
     </NavigationContainer>
   );
 };

@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   Switch,
-  Alert,
   StyleSheet,
   useWindowDimensions,
   ScrollView,
@@ -45,6 +44,8 @@ import {
   normalizeVehicleId,
 } from '../theme';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, PulseDot} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 
 const INITIAL_SHEET_VISIBLE_RATIO = 0.55;
 const EXPANDED_SHEET_VISIBLE_RATIO = 0.75;
@@ -150,10 +151,11 @@ const HomeScreen = ({navigation}: any) => {
     const granted = await requestLocationPermission();
     setHasLocationPermission(granted);
     if (!granted) {
-      Alert.alert(
-        'Location Required',
-        'Please enable location permission to receive nearby bookings.',
-      );
+      showFluxAlert({
+        title: 'Location Access Needed',
+        message: 'Please enable location permission to receive nearby ride requests.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -254,18 +256,24 @@ const HomeScreen = ({navigation}: any) => {
 
       if (newStatus) {
         await startLocationTracking();
-        Alert.alert(
-          'You are now online',
-          'You will receive booking notifications',
-        );
+        showFluxAlert({
+          title: 'You are Online',
+          message: 'Live dispatch active. Nearby ride requests will appear immediately.',
+          variant: 'success',
+        });
       } else {
-        Alert.alert('You are now offline', 'You will not receive new bookings');
+        showFluxAlert({
+          title: 'You are Offline',
+          message: 'You are paused and will not receive new ride pings.',
+          variant: 'info',
+        });
       }
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to update status',
-      );
+      showFluxAlert({
+        title: 'Status Update Failed',
+        message: error.response?.data?.message || 'Failed to update online status',
+        variant: 'error',
+      });
     }
   };
 
@@ -305,13 +313,22 @@ const HomeScreen = ({navigation}: any) => {
                 styles.statusBadge,
                 {
                   backgroundColor: isOnline
-                    ? colors.success
-                    : colors.surfaceAlt,
+                    ? 'rgba(16, 185, 129, 0.22)'
+                    : 'rgba(16, 18, 26, 0.92)',
+                  borderColor: isOnline ? colors.success : colors.borderStrong,
                 },
               ]}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>
-                {isOnline ? 'ONLINE' : 'OFFLINE'}
+              <PulseDot
+                color={isOnline ? colors.success : colors.textMute}
+                size={8}
+                style={{marginRight: 9}}
+              />
+              <Text
+                style={[
+                  styles.statusText,
+                  {color: isOnline ? colors.success : colors.textSub},
+                ]}>
+                {isOnline ? 'ONLINE · LIVE' : 'OFFLINE'}
               </Text>
             </View>
           </View>
@@ -428,29 +445,26 @@ const HomeScreen = ({navigation}: any) => {
           </View>
 
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, {backgroundColor: colors.accentSoft}]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnVolt]}
               onPress={() => navigation.navigate('AvailableBookings')}>
               <List size={22} color={colors.accent} strokeWidth={2.5} />
               <Text style={styles.actionText}>Orders</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                {backgroundColor: 'rgba(59,130,246,0.16)'},
-              ]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnInfo]}
               onPress={() => navigation.navigate('MyBids')}>
               <Clock size={22} color={colors.info} strokeWidth={2.5} />
               <Text style={styles.actionText}>My Bids</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
-            <TouchableOpacity
-              style={[styles.actionBtn, {backgroundColor: colors.successSoft}]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnSuccess]}
               onPress={() => navigation.navigate('Documents')}>
               <Shield size={22} color={colors.success} strokeWidth={2.5} />
               <Text style={styles.actionText}>Docs</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         </ScrollView>
       </Animated.View>
@@ -499,7 +513,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 24,
+    borderRadius: 999,
+    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   statusDot: {
@@ -511,9 +526,9 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 1.2,
   },
   notificationBtn: {
     width: 48,
@@ -725,19 +740,33 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 10,
   },
   actionBtn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 16,
-    borderRadius: 20,
-    marginHorizontal: 4,
+    paddingVertical: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  actionBtnVolt: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  actionBtnInfo: {
+    backgroundColor: colors.infoSoft,
+    borderColor: 'rgba(56, 189, 248, 0.34)',
+  },
+  actionBtnSuccess: {
+    backgroundColor: colors.successSoft,
+    borderColor: 'rgba(16, 185, 129, 0.34)',
   },
   actionText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
     color: colors.text,
     marginTop: 8,
+    letterSpacing: 0.4,
   },
 });
 

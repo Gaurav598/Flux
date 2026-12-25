@@ -12,6 +12,8 @@ import {
 import api from '../config/api';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, FadeSlideIn} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   ArrowLeft,
   Wallet,
@@ -87,13 +89,13 @@ const EarningsScreen = ({navigation}: any) => {
           />
         }>
         {/* Balance Card */}
-        <View style={styles.balanceCard}>
-          <CardGradient radius={32} />
+        <FadeSlideIn delay={0} style={styles.balanceCard}>
+          <CardGradient radius={32} from="#1D2234" to="#0D1018" glow={colors.accent} borderOpacity={0.36} />
           <View style={styles.balanceHeader}>
             <View style={styles.walletIcon}>
-              <Wallet size={20} color="white" />
+              <Wallet size={20} color={colors.accent} />
             </View>
-            <Text style={styles.balanceLabel}>Available Balance</Text>
+            <Text style={styles.balanceLabel}>Today's Earnings</Text>
           </View>
 
           <Text style={styles.balanceAmount}>₹{earnings.today}</Text>
@@ -103,15 +105,23 @@ const EarningsScreen = ({navigation}: any) => {
               <Text style={styles.statLabel}>Total Trips</Text>
               <Text style={styles.statValue}>{earnings.trips}</Text>
             </View>
-            <TouchableOpacity style={styles.withdrawBtn}>
+            <AnimatedPressable
+              style={styles.withdrawBtn}
+              onPress={() =>
+                showFluxAlert({
+                  title: 'Instant Payout',
+                  message: 'Bank & UPI payout settlement is scheduled automatically every night.',
+                  variant: 'info',
+                })
+              }>
               <Text style={styles.withdrawText}>Withdraw</Text>
               <ArrowUpRight size={16} color={colors.onAccent} strokeWidth={3} />
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* Quick Stats */}
-        <View style={styles.statsRow}>
+        <FadeSlideIn delay={80} style={styles.statsRow}>
           <View style={styles.statCard}>
             <CardGradient radius={24} />
             <View
@@ -145,7 +155,7 @@ const EarningsScreen = ({navigation}: any) => {
               <Text style={styles.trendText}>+12%</Text>
             </View>
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* Transactions */}
         <View style={styles.sectionHeader}>

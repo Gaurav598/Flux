@@ -7,7 +7,6 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
   StyleSheet,
   useWindowDimensions,
   Animated,
@@ -28,6 +27,11 @@ import {
   normalizeVehicleId,
 } from '../../../theme';
 import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  PulseDot,
+} from '../../../components/MotionPrimitives';
+import {showFluxAlert} from '../../../context/AlertContext';
 import {VEHICLE_TYPES} from '../../../data/mockData';
 import {useSelector} from 'react-redux';
 import {RootState} from '../../../store';
@@ -124,10 +128,11 @@ const HomeScreen = ({navigation}: any) => {
       setLoading(true);
       const hasPermission = await requestLocationPermission();
       if (!hasPermission) {
-        Alert.alert(
-          'Permission Required',
-          'Location permission is needed to find nearby places',
-        );
+        showFluxAlert({
+          title: 'Location Access Needed',
+          message: 'Please allow location permission so Flux can find nearby riders and pickup points.',
+          variant: 'warning',
+        });
         setCurrentLocation('Location unavailable');
         setLoading(false);
         return;
@@ -426,7 +431,11 @@ const HomeScreen = ({navigation}: any) => {
   const getNavigationPayload = (place: PlaceResult, vehicle: any) => {
     const pickup = getPickupInfo();
     if (!pickup.coords) {
-      Alert.alert('Error', 'Unable to get your pickup location');
+      showFluxAlert({
+        title: 'Locating Pickup',
+        message: 'Unable to determine your pickup location yet. Please wait a moment or recenter.',
+        variant: 'warning',
+      });
       return null;
     }
     const distance = calculateDistance(
@@ -609,16 +618,17 @@ const HomeScreen = ({navigation}: any) => {
         </View>
 
         {activeBooking?.id ? (
-          <TouchableOpacity
-            style={[styles.ongoingRideBtn, { top: Math.max(insets.top + 10, 40) + 68 }]}
+          <AnimatedPressable
+            style={[styles.ongoingRideBtn, { top: Math.max(insets.top + 10, 40) + 64 }]}
             onPress={() =>
               navigation.navigate('UserTracking', {
                 rideId: String(activeBooking.id),
               })
             }>
-            <Route size={16} color="white" strokeWidth={2.8} />
-            <Text style={styles.ongoingRideText}>Ongoing Ride</Text>
-          </TouchableOpacity>
+            <PulseDot color={colors.onAccent} size={8} />
+            <Route size={15} color={colors.onAccent} strokeWidth={2.8} style={{marginLeft: 8}} />
+            <Text style={styles.ongoingRideText}>Live Ride</Text>
+          </AnimatedPressable>
         ) : null}
 
         {/* Map action buttons — bottom right */}
@@ -718,13 +728,15 @@ const HomeScreen = ({navigation}: any) => {
             <ArrowRight size={16} color={colors.textMute} />
           </View>
         )}
-        <TouchableOpacity
-          activeOpacity={0.9}
+        <AnimatedPressable
           style={styles.searchBar}
           onPress={() => setShowSearch(true)}>
-          <Search size={20} color="#9CA3AF" strokeWidth={2.5} />
-          <Text style={styles.searchPlaceholder}>Where to go?</Text>
-        </TouchableOpacity>
+          <View style={styles.searchIconPill}>
+            <Search size={17} color={colors.onAccent} strokeWidth={2.8} />
+          </View>
+          <Text style={styles.searchPlaceholder}>Where are we heading?</Text>
+          <ArrowRight size={18} color={colors.accent} strokeWidth={2.5} />
+        </AnimatedPressable>
         {sheetExpanded && popularPlaces.length > 0 && (
           <View style={styles.nearbySection}>
             <View style={styles.nearbyHeader}>
@@ -1025,16 +1037,16 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   profileBtn: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(16, 18, 26, 0.92)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     padding: 12,
     borderRadius: 16,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 8,
   },
   profilePhotoCircle: {
     width: 24,
@@ -1044,20 +1056,20 @@ const styles = StyleSheet.create({
   },
   locationBadge: {
     flex: 1,
-    marginLeft: 12,
-    backgroundColor: colors.surface,
+    marginLeft: 10,
+    backgroundColor: 'rgba(16, 18, 26, 0.92)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 8,
   },
   locationDot: {
     width: 8,
@@ -1073,42 +1085,42 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 11,
     backgroundColor: colors.accent,
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
   },
   ongoingRideText: {
     color: colors.onAccent,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
-    marginLeft: 7,
-    letterSpacing: 0.3,
+    marginLeft: 6,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
 
   // Map action buttons
   mapActions: {position: 'absolute', bottom: 16, right: 16},
   mapActionBtn: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(16, 18, 26, 0.92)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     width: 46,
     height: 46,
-    borderRadius: 14,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 8,
   },
   mapActionBtnActive: {
     backgroundColor: colors.accent,
@@ -1130,13 +1142,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: -4},
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 16,
+    shadowOffset: {width: 0, height: -8},
+    shadowOpacity: 0.55,
+    shadowRadius: 20,
+    elevation: 20,
   },
   sheetHandle: {
-    width: 40,
+    width: 44,
     height: 5,
     backgroundColor: colors.borderStrong,
     borderRadius: 3,
@@ -1151,16 +1163,17 @@ const styles = StyleSheet.create({
   sheetEyebrow: {
     fontSize: 11,
     fontWeight: '900',
-    color: colors.textMute,
+    color: colors.accent,
     textTransform: 'uppercase',
-    letterSpacing: 1.2,
+    letterSpacing: 1.5,
     marginBottom: 4,
   },
   sheetTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
     color: colors.text,
-    marginBottom: 6,
+    letterSpacing: -0.4,
+    marginBottom: 8,
   },
   vehicleCarouselScroll: {
     height: 134,
@@ -1172,9 +1185,9 @@ const styles = StyleSheet.create({
   vehicleHeroCard: {
     height: 128,
     borderRadius: 26,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
@@ -1182,15 +1195,15 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   vehicleHeroCardActive: {
-    borderColor: 'rgba(255,255,255,0.42)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderColor: colors.accent,
+    backgroundColor: 'rgba(245, 183, 0, 0.08)',
   },
   vehicleGlow: {
     position: 'absolute',
     width: 190,
     height: 190,
     borderRadius: 95,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(245, 183, 0, 0.16)',
     left: -38,
     top: -26,
   },
@@ -1271,19 +1284,28 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1.5,
+    borderColor: colors.accentBorder,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
     marginBottom: 10,
   },
+  searchIconPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchPlaceholder: {
+    flex: 1,
     marginLeft: 12,
-    fontSize: 16,
-    color: colors.textMute,
-    fontWeight: '600',
+    fontSize: 15.5,
+    color: colors.text,
+    fontWeight: '700',
   },
   serviceGrid: {flexDirection: 'row', justifyContent: 'space-between'},
   serviceItem: {alignItems: 'center'},

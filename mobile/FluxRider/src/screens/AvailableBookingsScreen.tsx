@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   TextInput,
   SafeAreaView,
   ActivityIndicator,
@@ -41,6 +40,8 @@ import {
 } from 'lucide-react-native';
 import {Image} from 'react-native';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 import {DEFAULT_MAP_COORDINATE, toMapCoordinate} from '../utils/mapCoordinates';
 
 const AvailableBookingsScreen = ({navigation}: any) => {
@@ -152,10 +153,12 @@ const AvailableBookingsScreen = ({navigation}: any) => {
         setCurrentIndex(0);
       } catch (error: any) {
         console.log('Error fetching bookings:', error);
-        Alert.alert(
-          'Error',
-          error.response?.data?.message || 'Failed to fetch available bookings',
-        );
+        showFluxAlert({
+          title: 'Sync Error',
+          message:
+            error.response?.data?.message || 'Failed to fetch available bookings',
+          variant: 'error',
+        });
       } finally {
         if (requestId === requestSequence.current) {
           setLoading(false);
@@ -232,12 +235,20 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       return;
     }
     if (!currentBooking) {
-      Alert.alert('Wait', 'Refreshing booking details. Please try again.');
+      showFluxAlert({
+        title: 'Refreshing',
+        message: 'Refreshing booking details. Please try again in a moment.',
+        variant: 'info',
+      });
       return;
     }
 
     if (!bidAmount || parseFloat(bidAmount) <= 0) {
-      Alert.alert('Error', 'Please enter a valid bid amount');
+      showFluxAlert({
+        title: 'Invalid Bid',
+        message: 'Please enter a valid bid amount in ₹.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -245,10 +256,11 @@ const AvailableBookingsScreen = ({navigation}: any) => {
     const maxAllowed = currentBooking.userAmount + 80;
 
     if (amount > maxAllowed) {
-      Alert.alert(
-        'Limit Exceeded',
-        `You can bid at most ₹80 more than user's price (Max: ₹${maxAllowed})`,
-      );
+      showFluxAlert({
+        title: 'Bid Limit Exceeded',
+        message: `You can bid at most ₹80 above the passenger's price (Max: ₹${maxAllowed}).`,
+        variant: 'warning',
+      });
       return;
     }
 
@@ -271,14 +283,19 @@ const AvailableBookingsScreen = ({navigation}: any) => {
         }),
       );
       dispatch(removeAvailableBooking(String(currentBooking.id)));
-      Alert.alert('Success', 'Bid placed successfully!');
+      showFluxAlert({
+        title: 'Bid Sent',
+        message: `Your ₹${amount} offer was sent to ${currentBooking.user.name}.`,
+        variant: 'success',
+      });
       setBidAmount('');
       handleNext();
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to place bid',
-      );
+      showFluxAlert({
+        title: 'Bid Failed',
+        message: error.response?.data?.message || 'Failed to place bid',
+        variant: 'error',
+      });
     } finally {
       actionInFlight.current = false;
       setLoading(false);
@@ -293,7 +310,11 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       actionInFlight.current = true;
       setLoading(true);
       const response = await api.post(`/bookings/${currentBooking.id}/accept-user-price`);
-      Alert.alert('Success', 'You have accepted this ride!');
+      showFluxAlert({
+        title: 'Ride Accepted',
+        message: 'Navigating to live pickup tracking.',
+        variant: 'success',
+      });
       dispatch(setActiveBooking(response.data));
       dispatch(removeAvailableBooking(String(currentBooking.id)));
       navigation.replace('RideTracking', {
@@ -301,10 +322,11 @@ const AvailableBookingsScreen = ({navigation}: any) => {
         bookingId: Number(response.data.id),
       });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to accept booking',
-      );
+      showFluxAlert({
+        title: 'Unable to Accept',
+        message: error.response?.data?.message || 'Failed to accept booking',
+        variant: 'error',
+      });
     } finally {
       actionInFlight.current = false;
       setLoading(false);
@@ -570,12 +592,12 @@ const AvailableBookingsScreen = ({navigation}: any) => {
             </View>
 
             <View style={styles.actionRow}>
-              <TouchableOpacity style={styles.skipBtn} onPress={handleSkip}>
-                <X size={24} color={colors.textSub} />
+              <AnimatedPressable style={styles.skipBtn} onPress={handleSkip}>
+                <X size={20} color={colors.textSub} />
                 <Text style={styles.skipText}>Skip</Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
               
-              <TouchableOpacity
+              <AnimatedPressable
                 style={styles.acceptBtn}
                 onPress={handleAcceptUserPrice}
                 disabled={loading}>
@@ -584,9 +606,9 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                 ) : (
                   <Text style={styles.acceptBtnText}>Accept ₹{currentBooking.userAmount}</Text>
                 )}
-              </TouchableOpacity>
+              </AnimatedPressable>
 
-              <TouchableOpacity
+              <AnimatedPressable
                 style={styles.bidBtn}
                 onPress={handlePlaceBid}
                 disabled={loading}>
@@ -595,7 +617,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                 ) : (
                   <Text style={styles.bidBtnText}>Bid</Text>
                 )}
-              </TouchableOpacity>
+              </AnimatedPressable>
             </View>
           </ScrollView>
         </View>

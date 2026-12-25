@@ -6,12 +6,16 @@ import {
   ScrollView,
   Animated,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import {getRideBids, acceptBid, cancelRide} from '../../../services/rideService';
 import {colors} from '../../../theme';
 import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  PulseDot,
+} from '../../../components/MotionPrimitives';
+import {showFluxAlert} from '../../../context/AlertContext';
 import {safeErrorMessage} from '../../../utils/safeErrorMessage';
 import {
   ChevronLeft,
@@ -82,13 +86,17 @@ const BidItem: React.FC<BidItemProps> = ({item, onAccept, isNew, disabled}) => {
 
   return (
     <Animated.View style={{opacity: fade, transform: [{translateY: slide}]}}>
-      <TouchableOpacity
-        activeOpacity={0.9}
+      <AnimatedPressable
         onPress={() => onAccept(item)}
         disabled={disabled}
-        className="rounded-[32px] p-5 mb-4 shadow-sm shadow-black/5 overflow-hidden"
-        style={{backgroundColor: 'transparent'}}>
-        <CardGradient radius={32} />
+        style={{
+          borderRadius: 28,
+          padding: 18,
+          marginBottom: 14,
+          overflow: 'hidden',
+          backgroundColor: 'transparent',
+        }}>
+        <CardGradient radius={28} from="#1B2030" to="#0E111A" glow={colors.accent} borderOpacity={0.28} />
         <View className="flex-row items-center">
           <View className="relative">
             <View
@@ -159,11 +167,11 @@ const BidItem: React.FC<BidItemProps> = ({item, onAccept, isNew, disabled}) => {
               Accept Offer
             </Text>
             <View className="rounded-full p-1" style={{backgroundColor: colors.success}}>
-              <ArrowRight size={14} color={colors.text} strokeWidth={3} />
+              <ArrowRight size={14} color={colors.onAccent} strokeWidth={3} />
             </View>
           </View>
         </View>
-      </TouchableOpacity>
+      </AnimatedPressable>
     </Animated.View>
   );
 };
@@ -261,7 +269,11 @@ export default function BidsScreen() {
 
   const handleAcceptBid = async (bid: any) => {
     if (!bid?.id) {
-      Alert.alert('Error', 'This bid is invalid. Please wait for refresh.');
+      showFluxAlert({
+        title: 'Invalid Bid',
+        message: 'This bid is no longer valid. Please wait for the list to refresh.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -282,7 +294,11 @@ export default function BidsScreen() {
         ),
       });
     } catch (error: any) {
-      Alert.alert('Error', safeErrorMessage(error, 'Failed to accept bid'));
+      showFluxAlert({
+        title: 'Unable to Accept',
+        message: safeErrorMessage(error, 'Failed to accept bid'),
+        variant: 'error',
+      });
     } finally {
       setAccepting(false);
     }
@@ -292,35 +308,46 @@ export default function BidsScreen() {
     if (cancelling || accepting) {
       return;
     }
-    Alert.alert(
-      'Cancel Booking',
-      'Are you sure you want to cancel? Riders who bid will be notified.',
-      [
+    showFluxAlert({
+      title: 'Cancel Booking?',
+      message: 'Riders who placed bids on your trip will be notified immediately.',
+      variant: 'confirm',
+      buttons: [
         {text: 'Keep Waiting', style: 'cancel'},
         {
-          text: 'Cancel Booking',
+          text: 'Cancel Ride',
           style: 'destructive',
           onPress: async () => {
             try {
               setCancelling(true);
               await cancelRide(rideId, 'User cancelled while waiting for bids');
-              Alert.alert(
-                'Booking Cancelled',
-                'Your booking has been cancelled.',
-                [{text: 'OK', onPress: () => (navigation as any).replace('UserHome')}],
-              );
+              showFluxAlert({
+                title: 'Booking Cancelled',
+                message: 'Your ride request has been cancelled.',
+                variant: 'info',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('UserHome'),
+                  },
+                ],
+              });
             } catch (err: any) {
-              Alert.alert(
-                'Error',
-                safeErrorMessage(err, 'Failed to cancel. Please try again.'),
-              );
+              showFluxAlert({
+                title: 'Cancellation Failed',
+                message: safeErrorMessage(
+                  err,
+                  'Failed to cancel. Please try again.',
+                ),
+                variant: 'error',
+              });
             } finally {
               setCancelling(false);
             }
           },
         },
       ],
-    );
+    });
   };
 
   return (
@@ -339,14 +366,11 @@ export default function BidsScreen() {
           <View className="items-center">
             <Text className="text-xl font-black" style={{color: colors.text}}>Bids Arriving</Text>
             <View className="flex-row items-center mt-1">
-              <View
-                className="w-1.5 h-1.5 rounded-full mr-2"
-                style={{backgroundColor: colors.success}}
-              />
+              <PulseDot color={colors.success} size={7} style={{marginRight: 8}} />
               <Text
                 className="text-[10px] font-black uppercase tracking-widest"
-                style={{color: colors.textMute}}>
-                Searching nearby riders
+                style={{color: colors.textSub}}>
+                Searching nearby captains
               </Text>
             </View>
           </View>

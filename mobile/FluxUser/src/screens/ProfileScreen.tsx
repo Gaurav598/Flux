@@ -4,9 +4,9 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   SafeAreaView,
   Image,
+  StyleSheet,
 } from 'react-native';
 import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
@@ -20,11 +20,18 @@ import {
   ChevronRight,
   Settings,
   ShieldCheck,
+  ArrowLeft,
+  Sparkles,
 } from 'lucide-react-native';
 import {useNavigation} from '@react-navigation/native';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';
 import {openPrivacyPolicy, openSupportEmail} from '../utils/legalLinks';
+import {
+  AnimatedPressable,
+  FadeSlideIn,
+} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 
 const ProfileScreen = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -32,190 +39,341 @@ const ProfileScreen = () => {
   const navigation = useNavigation<any>();
 
   const handleLogout = () => {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Logout',
-        style: 'destructive',
-        onPress: async () => {
-          await AsyncStorage.clear();
-          dispatch(logout());
+    showFluxAlert({
+      title: 'Sign out of Flux?',
+      message: 'You will need to verify your mobile number to sign back in.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Logout',
+          style: 'destructive',
+          onPress: async () => {
+            await AsyncStorage.clear();
+            dispatch(logout());
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const menuItems = [
     {
       icon: MapPin,
       label: 'My Bookings',
+      subtitle: 'History, receipts & active rides',
       color: colors.info,
       onPress: () => navigation.navigate('MyBookings'),
     },
     {
       icon: Bell,
       label: 'Notifications',
+      subtitle: 'Alerts, bids & ride updates',
       color: colors.accent,
       onPress: () => navigation.navigate('Notifications'),
     },
     {
       icon: Settings,
-      label: 'Settings',
+      label: 'Preferences',
+      subtitle: 'App notifications & experience',
       color: colors.textSub,
       onPress: () =>
-        Alert.alert(
-          'Settings',
-          'App settings will be expanded in the next update.',
-        ),
+        showFluxAlert({
+          title: 'Preferences',
+          message: 'Additional app preferences are coming in the next update.',
+          variant: 'info',
+        }),
     },
     {
       icon: ShieldCheck,
       label: 'Privacy Policy',
+      subtitle: 'Data security & legal terms',
       color: colors.success,
       onPress: openPrivacyPolicy,
     },
     {
       icon: HelpCircle,
       label: 'Help & Support',
-      color: '#8B5CF6',
+      subtitle: 'Contact Flux rider support team',
+      color: '#A78BFA',
       onPress: () => openSupportEmail('Flux Support Request'),
     },
   ];
 
   return (
-    <SafeAreaView className="flex-1" style={{backgroundColor: colors.bg}}>
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-        {/* Header Section */}
-        <View
-          className="px-6 pt-10 pb-12 items-center rounded-b-[50px] overflow-hidden"
-          style={{backgroundColor: 'transparent'}}>
-          <CardGradient radius={50} />
-          <View className="relative">
+    <SafeAreaView style={styles.container}>
+      <ScrollView
+        style={{flex: 1}}
+        contentContainerStyle={{paddingBottom: 40}}
+        showsVerticalScrollIndicator={false}>
+        {/* Top Hero Card */}
+        <FadeSlideIn delay={0} style={styles.heroWrap}>
+          <CardGradient
+            radius={40}
+            from="#1A1F2E"
+            to="#0D1018"
+            glow={colors.accent}
+            borderOpacity={0.28}
+          />
+          <View style={styles.heroTopBar}>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={styles.backBtn}>
+              <ArrowLeft size={20} color={colors.text} strokeWidth={2.5} />
+            </TouchableOpacity>
+            <View style={styles.memberBadge}>
+              <Sparkles size={12} color={colors.accent} />
+              <Text style={styles.memberBadgeText}>FLUX MEMBER</Text>
+            </View>
+            <View style={{width: 40}} />
+          </View>
+
+          <View style={styles.avatarWrap}>
             {user?.profilePhoto ? (
               <Image
                 source={{uri: user.profilePhoto}}
-                className="w-28 h-28 rounded-[40px]"
-                style={{width: 112, height: 112, borderRadius: 40}}
+                style={styles.avatarImage}
               />
             ) : (
-              <View
-                className="w-28 h-28 rounded-[40px] items-center justify-center shadow-2xl"
-                style={{backgroundColor: colors.accent}}>
-                <Text
-                  className="text-4xl font-black"
-                  style={{color: colors.onAccent}}>
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarInitial}>
                   {user?.name?.charAt(0).toUpperCase() || 'U'}
                 </Text>
               </View>
             )}
-            <TouchableOpacity
-              className="absolute -bottom-2 -right-2 p-3 rounded-2xl border-4"
-              style={{
-                backgroundColor: colors.surfaceHigh,
-                borderColor: colors.bg,
-              }}
-              onPress={() => navigation.navigate('Notifications')}>
-              <Settings size={18} color={colors.text} />
-            </TouchableOpacity>
           </View>
 
-          <Text
-            className="text-3xl font-black mt-6"
-            style={{color: colors.text}}>
-            {user?.name || 'Flux User'}
-          </Text>
-          <View
-            className="px-4 py-2 rounded-2xl mt-3 border"
-            style={{
-              backgroundColor: colors.surfaceAlt,
-              borderColor: colors.border,
-            }}>
-            <Text
-              className="text-sm font-black uppercase tracking-widest"
-              style={{color: colors.textMute}}>
+          <Text style={styles.name}>{user?.name || 'Flux User'}</Text>
+          <View style={styles.phonePill}>
+            <Text style={styles.phoneText}>
               {user?.phone || '+91 00000 00000'}
             </Text>
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* Menu Section */}
-        <View className="px-6 py-10">
-          <Text
-            className="text-xs font-black uppercase tracking-widest mb-6 ml-1"
-            style={{color: colors.textMute}}>
-            Account Overview
-          </Text>
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>ACCOUNT & SUPPORT</Text>
 
-          <View className="space-y-4">
-            {menuItems.map(item => (
-              <TouchableOpacity
-                key={item.label}
-                activeOpacity={0.7}
+          {menuItems.map((item, idx) => (
+            <FadeSlideIn key={item.label} delay={60 + idx * 45}>
+              <AnimatedPressable
                 onPress={item.onPress}
-                accessibilityRole={item.label === 'Privacy Policy' ? 'link' : 'button'}
+                accessibilityRole={
+                  item.label === 'Privacy Policy' ? 'link' : 'button'
+                }
                 accessibilityLabel={item.label}
                 accessibilityHint={
                   item.label === 'Privacy Policy'
                     ? 'Opens the published Flux privacy policy in your browser'
                     : undefined
                 }
-                className="flex-row items-center p-5 rounded-3xl shadow-sm mb-4 overflow-hidden"
-                style={{
-                  backgroundColor: 'transparent',
-                }}>
-                <CardGradient radius={24} />
+                style={styles.menuCard}>
+                <CardGradient radius={22} />
                 <View
-                  className="p-3 rounded-2xl mr-4"
-                  style={{backgroundColor: `${item.color}15`}}>
-                  <item.icon size={22} color={item.color} strokeWidth={2.5} />
+                  style={[
+                    styles.menuIconWrap,
+                    {backgroundColor: `${item.color}1C`},
+                  ]}>
+                  <item.icon size={20} color={item.color} strokeWidth={2.4} />
                 </View>
-                <Text
-                  className="flex-1 text-lg font-black"
-                  style={{color: colors.text}}>
-                  {item.label}
-                </Text>
+                <View style={styles.menuCopy}>
+                  <Text style={styles.menuTitle}>{item.label}</Text>
+                  <Text style={styles.menuSub}>{item.subtitle}</Text>
+                </View>
                 <ChevronRight
-                  size={20}
+                  size={18}
                   color={colors.textMute}
-                  strokeWidth={3}
+                  strokeWidth={2.5}
                 />
-              </TouchableOpacity>
-            ))}
+              </AnimatedPressable>
+            </FadeSlideIn>
+          ))}
 
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleLogout}
-              className="flex-row items-center border p-5 rounded-3xl mt-6"
-              style={{
-                backgroundColor: colors.dangerSoft,
-                borderColor: colors.danger,
-              }}>
-              <View
-                className="p-3 rounded-2xl mr-4"
-                style={{backgroundColor: colors.dangerSoft}}>
-                <LogOut size={22} color={colors.danger} strokeWidth={2.5} />
+          <FadeSlideIn delay={310}>
+            <AnimatedPressable onPress={handleLogout} style={styles.logoutCard}>
+              <View style={styles.logoutIconWrap}>
+                <LogOut size={20} color={colors.danger} strokeWidth={2.4} />
               </View>
-              <Text
-                className="flex-1 text-lg font-black"
-                style={{color: colors.danger}}>
-                Logout Session
-              </Text>
-              <ChevronRight size={20} color={colors.danger} strokeWidth={3} />
-            </TouchableOpacity>
-          </View>
+              <View style={styles.menuCopy}>
+                <Text style={styles.logoutTitle}>Logout Session</Text>
+                <Text style={styles.logoutSub}>
+                  Disconnect account on this device
+                </Text>
+              </View>
+              <ChevronRight
+                size={18}
+                color={colors.danger}
+                strokeWidth={2.5}
+              />
+            </AnimatedPressable>
+          </FadeSlideIn>
         </View>
 
-        {/* Footer info */}
-        <View className="items-center pb-12">
-          <Text
-            className="text-[10px] font-black uppercase tracking-[4px]"
-            style={{color: colors.textFaint}}>
-            FLUX v1.0.1
-          </Text>
+        <View style={styles.footer}>
+          <Text style={styles.versionText}>FLUX MOBILITY · v1.0.1</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
+  heroWrap: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+    borderRadius: 40,
+    alignItems: 'center',
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+  },
+  heroTopBar: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  memberBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  memberBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: colors.accent,
+    letterSpacing: 1.4,
+  },
+  avatarWrap: {
+    padding: 4,
+    borderRadius: 38,
+    borderWidth: 2,
+    borderColor: colors.accentBorder,
+    marginBottom: 14,
+  },
+  avatarImage: {width: 96, height: 96, borderRadius: 32},
+  avatarFallback: {
+    width: 96,
+    height: 96,
+    borderRadius: 32,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitial: {
+    fontSize: 38,
+    fontWeight: '900',
+    color: colors.onAccent,
+  },
+  name: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.5,
+  },
+  phonePill: {
+    marginTop: 10,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  phoneText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.textSub,
+    letterSpacing: 0.8,
+  },
+  section: {paddingHorizontal: 18, paddingTop: 26},
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.textMute,
+    letterSpacing: 1.5,
+    marginBottom: 14,
+    marginLeft: 4,
+  },
+  menuCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 15,
+    borderRadius: 22,
+    marginBottom: 11,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+  },
+  menuIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  menuCopy: {flex: 1},
+  menuTitle: {fontSize: 15.5, fontWeight: '800', color: colors.text},
+  menuSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textMute,
+    marginTop: 2,
+  },
+  logoutCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 15,
+    borderRadius: 22,
+    marginTop: 10,
+    backgroundColor: colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  logoutIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: 'rgba(244, 63, 94, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  logoutTitle: {fontSize: 15.5, fontWeight: '800', color: colors.danger},
+  logoutSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: 'rgba(244, 63, 94, 0.78)',
+    marginTop: 2,
+  },
+  footer: {alignItems: 'center', marginTop: 24},
+  versionText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: colors.textFaint,
+    letterSpacing: 3,
+  },
+});
 
 export default ProfileScreen;

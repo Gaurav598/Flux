@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {API_BASE_URL} from '../config/env';
-import {Alert} from 'react-native';
+import {showFluxAlert} from '../context/AlertContext';
 
 let isLoggingOut = false;
 let isRefreshing = false;
@@ -113,19 +113,20 @@ api.interceptors.response.use(
               'userId',
               'userProfile',
             ]);
-            Alert.alert(
-              'Session Expired',
-              'Your session has expired. Please login again.',
-              [
+            showFluxAlert({
+              title: 'Session Expired',
+              message: 'Your session has expired. Please login again.',
+              variant: 'warning',
+              cancelable: false,
+              buttons: [
                 {
-                  text: 'OK',
+                  text: 'Sign In Again',
                   onPress: () => {
                     isLoggingOut = false;
                   },
                 },
               ],
-              {cancelable: false},
-            );
+            });
           }
         }
       } else if (!isLoggingOut) {
@@ -137,19 +138,20 @@ api.interceptors.response.use(
           'userId',
           'userProfile',
         ]);
-        Alert.alert(
-          'Session Expired',
-          'Your session has expired. Please login again.',
-          [
+        showFluxAlert({
+          title: 'Session Expired',
+          message: 'Your session has expired. Please login again.',
+          variant: 'warning',
+          cancelable: false,
+          buttons: [
             {
-              text: 'OK',
+              text: 'Sign In Again',
               onPress: () => {
                 isLoggingOut = false;
               },
             },
           ],
-          {cancelable: false},
-        );
+        });
       }
     }
     return Promise.reject(error);

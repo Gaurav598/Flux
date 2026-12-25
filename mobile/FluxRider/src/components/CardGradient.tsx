@@ -3,28 +3,19 @@ import {StyleSheet, View} from 'react-native';
 import Svg, {Defs, LinearGradient, Stop, Rect} from 'react-native-svg';
 
 /**
- * Drop-in gradient "edge lighting" for a card / button ELEMENT (not the screen).
- * Renders an absolutely-positioned rounded rectangle behind a card's content:
- *  - a subtle vertical gradient fill (lighter top → darker bottom), and
- *  - a hairline border that glows brighter along the TOP edge and fades down,
- * giving the premium neumorphic look from the reference design.
- *
- * Usage: make the parent card's background transparent + add `overflow:'hidden'`,
- * then drop `<CardGradient radius={16} />` as its FIRST child. It is
- * pointerEvents="none", so it works inside Touchables without blocking taps.
+ * Top-lit Obsidian Glass card backdrop with specular rim lighting.
  */
 export default function CardGradient({
-  radius = 18,
-  from = '#323238',
-  to = '#161618',
-  glow = '#FFFFFF',
-  borderOpacity = 0.32,
-  strokeWidth = 1.5,
+  radius = 20,
+  from = '#1A1E2C',
+  to = '#0D1018',
+  glow = '#F5B700',
+  borderOpacity = 0.28,
+  strokeWidth = 1.25,
 }: {
   radius?: number;
   from?: string;
   to?: string;
-  /** Edge-glow color. Default white; pass an accent to tint the lit edge. */
   glow?: string;
   borderOpacity?: number;
   strokeWidth?: number;
@@ -53,8 +44,12 @@ export default function CardGradient({
             </LinearGradient>
             <LinearGradient id={strokeId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={glow} stopOpacity={borderOpacity} />
-              <Stop offset="0.5" stopColor={glow} stopOpacity={borderOpacity * 0.22} />
-              <Stop offset="1" stopColor={glow} stopOpacity={0.02} />
+              <Stop
+                offset="0.45"
+                stopColor="#FFFFFF"
+                stopOpacity={borderOpacity * 0.3}
+              />
+              <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0.04} />
             </LinearGradient>
           </Defs>
           <Rect

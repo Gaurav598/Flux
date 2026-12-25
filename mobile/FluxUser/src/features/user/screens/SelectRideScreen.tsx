@@ -11,9 +11,13 @@ import {Marker, Polyline} from 'react-native-maps';
 import ReliableMapView from '../../../components/ReliableMapView';
 import {getDrivingRoute} from '../../../services/directionsService';
 import {VEHICLE_TYPES} from '../../../data/mockData';
-import {ArrowLeft, Navigation, Clock} from 'lucide-react-native';
+import {ArrowLeft, Navigation, Clock, ArrowRight} from 'lucide-react-native';
 import {colors, getVehicleImage} from '../../../theme';
 import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  FadeSlideIn,
+} from '../../../components/MotionPrimitives';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {toMapCoordinate} from '../../../utils/mapCoordinates';
 
@@ -131,10 +135,11 @@ const SelectRideScreen = ({navigation, route}: any) => {
       </View>
 
       <View style={styles.overlayContainer}>
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+        <FadeSlideIn delay={40} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+          <CardGradient radius={32} from="#171B28" to="#0B0D14" glow={colors.accent} borderOpacity={0.22} />
           <View style={styles.sheetHandle} />
-          <Text style={styles.sheetEyebrow}>Selected vehicle</Text>
-          <Text style={styles.sheetTitle}>Confirm your FLUX</Text>
+          <Text style={styles.sheetEyebrow}>SELECTED SERVICE</Text>
+          <Text style={styles.sheetTitle}>Confirm your Flux</Text>
 
           <View style={styles.routeCard}>
             <View style={styles.routeRow}>
@@ -183,20 +188,22 @@ const SelectRideScreen = ({navigation, route}: any) => {
           </View>
 
           <View style={styles.footer}>
-            <TouchableOpacity
-              activeOpacity={0.9}
+            <AnimatedPressable
               style={[
                 styles.confirmBtn,
                 (!pickupCoords || !dropCoords) && {opacity: 0.5},
               ]}
               disabled={!pickupCoords || !dropCoords}
               onPress={handleConfirmVehicle}>
-              <Text style={styles.confirmBtnText}>
-                Continue with {selectedVehicle.label}
-              </Text>
-            </TouchableOpacity>
+              <View style={styles.confirmBtnInner}>
+                <Text style={styles.confirmBtnText}>
+                  Continue with {selectedVehicle.label}
+                </Text>
+                <ArrowRight size={18} color={colors.onAccent} strokeWidth={2.8} />
+              </View>
+            </AnimatedPressable>
           </View>
-        </View>
+        </FadeSlideIn>
       </View>
     </View>
   );
@@ -237,40 +244,40 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flex: 1,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 14,
     elevation: 20,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: -10},
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
+    shadowOpacity: 0.55,
+    shadowRadius: 24,
   },
   sheetHandle: {
     width: 48,
-    height: 6,
+    height: 5,
     backgroundColor: colors.borderStrong,
     borderRadius: 3,
     alignSelf: 'center',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   sheetEyebrow: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '900',
-    color: colors.textMute,
+    color: colors.accent,
     textTransform: 'uppercase',
-    letterSpacing: 1.4,
-    marginBottom: 6,
+    letterSpacing: 1.5,
+    marginBottom: 4,
   },
   sheetTitle: {
     fontSize: 26,
     fontWeight: '900',
     color: colors.text,
-    marginBottom: 18,
+    letterSpacing: -0.5,
+    marginBottom: 16,
   },
   routeCard: {
     backgroundColor: colors.surfaceAlt,
@@ -319,8 +326,8 @@ const styles = StyleSheet.create({
   vehicleCard: {
     minHeight: 150,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1.5,
+    borderColor: colors.accentBorder,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
@@ -329,10 +336,10 @@ const styles = StyleSheet.create({
   },
   vehicleGlow: {
     position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(245, 183, 0, 0.16)',
     left: -26,
     top: -28,
   },
@@ -341,12 +348,12 @@ const styles = StyleSheet.create({
   vehicleLabel: {fontSize: 24, fontWeight: '900', color: colors.text},
   vehicleDesc: {
     fontSize: 13,
-    color: colors.textMute,
-    fontWeight: '700',
+    color: colors.textSub,
+    fontWeight: '600',
     marginTop: 6,
   },
   vehiclePrice: {
-    fontSize: 15,
+    fontSize: 15.5,
     color: colors.accent,
     fontWeight: '900',
     marginTop: 12,
@@ -355,9 +362,19 @@ const styles = StyleSheet.create({
   confirmBtn: {
     backgroundColor: colors.accent,
     borderRadius: 18,
-    paddingVertical: 16,
+    paddingVertical: 17,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 8},
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  confirmBtnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   confirmBtnText: {
     fontSize: 16,

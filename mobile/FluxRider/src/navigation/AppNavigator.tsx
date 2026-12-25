@@ -15,6 +15,7 @@ import {
   NotificationProvider,
   useNotification,
 } from '../context/NotificationContext';
+import {FluxAlertProvider} from '../context/AlertContext';
 import {setupNotificationListeners} from '../services/notificationService';
 import PopupNotifications from '../components/PopupNotifications';
 
@@ -75,9 +76,9 @@ const TabIcon = ({
   <View style={styles.tabIconContainer}>
     <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
       <Icon
-        size={22}
-        color={focused ? colors.text : colors.textMute}
-        strokeWidth={focused ? 2.5 : 2}
+        size={20}
+        color={focused ? colors.onAccent : colors.textMute}
+        strokeWidth={focused ? 2.6 : 2}
       />
     </View>
     <Text style={[styles.tabLabel, focused && styles.tabLabelActive]}>
@@ -233,51 +234,58 @@ const NavigationContent = () => {
 const AppNavigator = () => {
   return (
     <NavigationContainer ref={navigationRef}>
-      <NotificationProvider>
-        <NavigationContent />
-      </NotificationProvider>
+      <FluxAlertProvider>
+        <NotificationProvider>
+          <NavigationContent />
+        </NotificationProvider>
+      </FluxAlertProvider>
     </NavigationContainer>
   );
 };
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(16, 18, 26, 0.98)',
     borderTopWidth: 1,
-    borderTopColor: colors.border,
-    height: Platform.OS === 'ios' ? 88 : 70,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 10,
+    borderTopColor: colors.borderStrong,
+    height: Platform.OS === 'ios' ? 88 : 74,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 12,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: -4},
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 20,
+    shadowOffset: {width: 0, height: -8},
+    shadowOpacity: 0.55,
+    shadowRadius: 16,
+    elevation: 24,
   },
   tabIconContainer: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconWrapper: {
-    width: 44,
+    width: 46,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 14,
     marginBottom: 4,
   },
   iconWrapperActive: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: colors.accent,
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    elevation: 6,
   },
   tabLabel: {
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.textMute,
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   tabLabelActive: {
-    color: colors.text,
-    fontWeight: '800',
+    color: colors.accent,
+    fontWeight: '900',
   },
 });
 
