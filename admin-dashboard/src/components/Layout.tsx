@@ -4,6 +4,7 @@ import {
   Users,
   Car,
   FileText,
+  Wallet,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ export default function Layout() {
     { path: '/riders', label: 'Captains', icon: Car },
     { path: '/bookings', label: 'Bookings', icon: FileText },
     { path: '/users', label: 'Passengers', icon: Users },
+    { path: '/wallet', label: 'Wallet', icon: Wallet, badge: '15%' },
   ];
 
   const active = navItems.find((i) => location.pathname === i.path);

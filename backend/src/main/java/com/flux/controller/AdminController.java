@@ -8,6 +8,7 @@ import com.flux.service.BookingService;
 import com.flux.service.PaymentService;
 import com.flux.service.RiderService;
 import com.flux.service.UserService;
+import com.flux.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,7 @@ public class AdminController {
     private final UserService userService;
     private final BookingService bookingService;
     private final PaymentService paymentService;
+    private final WalletService walletService;
 
     @Value("${app.subscription.free-tier-enabled:false}")
     private boolean freeSubscriptionsEnabled;
@@ -42,7 +44,12 @@ public class AdminController {
             stats.put("pendingRiders", riderService.getRiderCountByStatus(RiderStatus.PENDING));
             stats.put("todayBookings", bookingService.getTotalBookingsToday());
             stats.put("activeBookings", bookingService.getActiveBookingCount());
-            stats.put("todayRevenue", paymentService.getTotalRevenueToday());
+            stats.put("todayRevenue", WalletService.round2(
+                    bookingService.getTotalRevenueToday() != null ? bookingService.getTotalRevenueToday() : 0.0));
+            stats.put("commissionRatePercent", walletService.getCommissionRatePercent());
+            stats.put("riderSharePercent", walletService.getRiderSharePercent());
+            stats.put("adminWalletBalance", walletService.getWalletSummary(
+                    WalletService.OWNER_ADMIN, WalletService.ADMIN_OWNER_ID).get("availableBalance"));
             
             return ResponseEntity.ok(stats);
         } catch (Exception e) {
@@ -221,8 +228,16 @@ public class AdminController {
             Map<String, Object> analytics = new HashMap<>();
             // All-time counts
             analytics.put("totalBookings", bookingService.getTotalBookingCount());
-            analytics.put("todayRevenue", paymentService.getTotalRevenueToday());
-            analytics.put("totalRevenue", paymentService.getTotalRevenue());
+            double todayComm = bookingService.getTotalRevenueToday() != null ? bookingService.getTotalRevenueToday() : 0.0;
+            double totalComm = bookingService.getTotalRevenue() != null ? bookingService.getTotalRevenue() : 0.0;
+            Map<String, Object> adminWallet = walletService.getWalletSummary(
+                    WalletService.OWNER_ADMIN, WalletService.ADMIN_OWNER_ID);
+            analytics.put("todayRevenue", WalletService.round2(todayComm));
+            analytics.put("totalRevenue", WalletService.round2(totalComm));
+            analytics.put("adminWalletBalance", adminWallet.get("availableBalance"));
+            analytics.put("adminTotalWithdrawn", adminWallet.get("totalWithdrawn"));
+            analytics.put("commissionRatePercent", walletService.getCommissionRatePercent());
+            analytics.put("riderSharePercent", walletService.getRiderSharePercent());
             analytics.put("activeRiders", riderService.getOnlineRiderCount());
             analytics.put("activeBookings", bookingService.getActiveBookingCount());
             analytics.put("totalUsers", userService.getTotalUserCount());
@@ -238,6 +253,37 @@ public class AdminController {
             return ResponseEntity.ok(analytics);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    public record WithdrawRequest(Double amount, String payoutMethod, String payoutDestination) {}
+
+    @GetMapping("/wallet")
+    public ResponseEntity<?> getAdminWallet() {
+        try {
+            return ResponseEntity.ok(walletService.getWalletSummary(
+                    WalletService.OWNER_ADMIN, WalletService.ADMIN_OWNER_ID));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to load admin wallet"
+            ));
+        }
+    }
+
+    @PostMapping("/wallet/withdraw")
+    public ResponseEntity<?> withdrawFromAdminWallet(@RequestBody WithdrawRequest body) {
+        try {
+            return ResponseEntity.ok(walletService.withdraw(
+                    WalletService.OWNER_ADMIN,
+                    WalletService.ADMIN_OWNER_ID,
+                    body.amount(),
+                    body.payoutMethod(),
+                    body.payoutDestination()
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Withdrawal failed"
+            ));
         }
     }
 }

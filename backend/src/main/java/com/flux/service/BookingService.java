@@ -50,6 +50,7 @@ public class BookingService {
     private final RiderService riderService;
     private final NotificationService notificationService;
     private final RealtimeEventService realtimeEventService;
+    private final WalletService walletService;
 
     @Value("${app.bidding.window-seconds}")
     private Integer biddingWindowSeconds;
@@ -786,13 +787,11 @@ public class BookingService {
         booking.setStatus(BookingStatus.COMPLETED);
         booking.setCompletedAt(LocalDateTime.now());
         
-        // Flux uses rider subscriptions rather than per-ride commission. The
-        // agreed customer fare is therefore the rider's full gross/net earning.
+        // Split agreed fare between captain (85% default) and platform admin wallet (15% default).
         if (booking.getFinalFare() != null) {
-            java.math.BigDecimal fare = java.math.BigDecimal.valueOf(booking.getFinalFare());
-            java.math.BigDecimal normalizedFare = fare.setScale(2, java.math.RoundingMode.HALF_UP);
-            booking.setCompanyCommission(0.0);
-            booking.setRiderEarning(normalizedFare.doubleValue());
+            WalletService.FareSplit split = walletService.calculateSplit(booking.getFinalFare());
+            booking.setCompanyCommission(split.companyCommission());
+            booking.setRiderEarning(split.riderEarning());
         }
         
         // Update rider statistics
@@ -800,6 +799,7 @@ public class BookingService {
         riderService.incrementRideCount(booking.getRider().getId());
         
         Booking savedBooking = bookingRepository.save(booking);
+        walletService.recordRideSplit(savedBooking);
         realtimeEventService.publishBookingAfterCommit(savedBooking);
         log.info("Ride completed for booking {}", bookingId);
         

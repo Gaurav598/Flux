@@ -198,13 +198,13 @@ export default function Dashboard() {
         </div>
         <div className="glass-card p-4">
           <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.14em]">
-            Today Revenue
+            Commission Revenue (15%)
           </p>
           <p className="text-2xl font-extrabold text-white mt-1.5 tabular">
             ₹{(stats.todayRevenue ?? 0).toLocaleString()}
           </p>
           <p className="text-[10px] text-zinc-500 mt-1">
-            0% per-ride commission · subscription model
+            Wallet ₹{(stats.adminWalletBalance ?? 0).toLocaleString()} · {stats.riderSharePercent ?? 85}% captain / {stats.commissionRatePercent ?? 15}% platform
           </p>
         </div>
         <div className="glass-card p-4">

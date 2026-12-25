@@ -322,7 +322,7 @@ export const reverseGeocode = async (
         .trim();
     }
   } catch (e) {
-    console.warn('Reverse geocode failed:', e);
+    console.log('Reverse geocode failed:', e);
   } finally {
     clearTimeout(timeout);
   }

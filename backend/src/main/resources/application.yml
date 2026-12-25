@@ -83,3 +83,5 @@ app:
     amount: 500
     grace-period-days: 3
     free-tier-enabled: ${FREE_SUBSCRIPTIONS_ENABLED:false}
+  commission:
+    rate-percent: ${COMMISSION_RATE_PERCENT:15.0}

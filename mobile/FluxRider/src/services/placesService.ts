@@ -2,13 +2,25 @@ import axios from 'axios';
 import {LOCATION_IQ_API_KEY} from '../config/env';
 
 const hasLocationIqKey = () => Boolean(LOCATION_IQ_API_KEY?.trim());
+const reverseGeocodeCache = new Map<string, string>();
+
+const isTransientNetworkOrRateError = (error: any): boolean => {
+  const status = error?.response?.status;
+  return !status || status === 404 || status === 429 || status >= 500;
+};
 
 export const reverseGeocode = async (
   latitude: number,
   longitude: number,
 ): Promise<string> => {
+  const fallback = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
   if (!hasLocationIqKey()) {
-    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    return fallback;
+  }
+  const cacheKey = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+  const cached = reverseGeocodeCache.get(cacheKey);
+  if (cached) {
+    return cached;
   }
   try {
     const response = await axios.get(
@@ -24,11 +36,14 @@ export const reverseGeocode = async (
       },
     );
     if (response.data && response.data.display_name) {
+      reverseGeocodeCache.set(cacheKey, response.data.display_name);
       return response.data.display_name;
     }
-    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-  } catch (error) {
-    console.warn('LocationIQ reverse geocode unavailable:', error);
-    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    return fallback;
+  } catch (error: any) {
+    if (!isTransientNetworkOrRateError(error)) {
+      console.log('LocationIQ reverse geocode unavailable:', error?.message || error);
+    }
+    return fallback;
   }
 };

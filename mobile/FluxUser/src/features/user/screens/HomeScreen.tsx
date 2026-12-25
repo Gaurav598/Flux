@@ -226,7 +226,7 @@ const HomeScreen = ({navigation}: any) => {
       );
       setSearchResults(results);
     } catch (e) {
-      console.warn('Error searching places:', e);
+      console.log('Error searching places:', e);
     } finally {
       setSearchLoading(false);
     }

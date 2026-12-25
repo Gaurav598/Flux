@@ -106,6 +106,14 @@ export const adminApi = {
   // Users
   getUsers: (params?: { search?: string }) => api.get('/users', { params }),
   getUser: (id: number) => api.get(`/users/${id}`),
+
+  // Platform Wallet (15% commission ledger)
+  getWallet: () => api.get('/wallet'),
+  withdrawWallet: (payload: {
+    amount: number;
+    payoutMethod: 'UPI' | 'BANK';
+    payoutDestination: string;
+  }) => api.post('/wallet/withdraw', payload),
 };
 
 export default api;

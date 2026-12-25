@@ -62,8 +62,8 @@ export const getDrivingRoute = async (
       };
     }
     return null;
-  } catch (error) {
-    console.warn('LocationIQ driving route unavailable:', error);
+  } catch (error: any) {
+    console.log('LocationIQ driving route unavailable:', error?.message || error);
     return null;
   }
 };

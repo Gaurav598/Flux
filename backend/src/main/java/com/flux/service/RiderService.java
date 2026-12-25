@@ -27,6 +27,7 @@ public class RiderService {
     private final UserService userService;
     private final BookingRepository bookingRepository;
     private final RealtimeEventService realtimeEventService;
+    private final WalletService walletService;
 
     /**
      * Get existing rider profile or create a basic one for a user.
@@ -305,18 +306,28 @@ public class RiderService {
                 .mapToDouble(this::riderEarning)
                 .sum();
 
+        Map<String, Object> walletSummary = walletService.getWalletSummary(WalletService.OWNER_RIDER, riderId);
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalRides", rider.getTotalRides());
         stats.put("averageRating", rider.getAverageRating());
         stats.put("acceptanceRate", rider.getAcceptanceRate());
-        stats.put("earningsToday", earningsToday);
-        stats.put("earningsWeek", earningsWeek);
-        stats.put("earningsMonth", earningsMonth);
+        stats.put("earningsToday", WalletService.round2(earningsToday));
+        stats.put("earningsWeek", WalletService.round2(earningsWeek));
+        stats.put("earningsMonth", WalletService.round2(earningsMonth));
+        stats.put("walletBalance", walletSummary.get("availableBalance"));
+        stats.put("totalEarned", walletSummary.get("totalEarned"));
+        stats.put("totalWithdrawn", walletSummary.get("totalWithdrawn"));
+        stats.put("commissionRatePercent", walletSummary.get("commissionRatePercent"));
+        stats.put("riderSharePercent", walletSummary.get("riderSharePercent"));
         
         return stats;
     }
 
     public List<Map<String, Object>> getRiderTransactions(Long riderId) {
+        List<Map<String, Object>> walletTxs = walletService.getTransactions(WalletService.OWNER_RIDER, riderId);
+        if (!walletTxs.isEmpty()) {
+            return walletTxs;
+        }
         List<Booking> completedBookings = bookingRepository.findByRiderIdAndStatus(riderId, BookingStatus.COMPLETED);
         
         return completedBookings.stream()
@@ -325,7 +336,7 @@ public class RiderService {
                     transaction.put("id", booking.getId());
                     transaction.put("bookingId", booking.getId());
                     transaction.put("type", "credit");
-                    transaction.put("amount", riderEarning(booking));
+                    transaction.put("amount", WalletService.round2(riderEarning(booking)));
                     transaction.put("title", "Ride Earning");
                     transaction.put("description", booking.getServiceType() + " - " + booking.getPickupAddress());
                     transaction.put("subtitle", "Booking #" + booking.getId());

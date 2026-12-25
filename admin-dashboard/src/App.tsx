@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import RidersPage from './pages/RidersPage';
 import BookingsPage from './pages/BookingsPage';
 import UsersPage from './pages/UsersPage';
+import WalletPage from './pages/WalletPage';
 import LoginPage from './pages/LoginPage';
 import Layout from './components/Layout';
 
@@ -51,6 +52,7 @@ function App() {
                 <Route path="riders" element={<RidersPage />} />
                 <Route path="bookings" element={<BookingsPage />} />
                 <Route path="users" element={<UsersPage />} />
+                <Route path="wallet" element={<WalletPage />} />
               </Route>
 
               {/* Fallback */}

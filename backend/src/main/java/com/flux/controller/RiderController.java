@@ -7,6 +7,7 @@ import com.flux.model.enums.RiderStatus;
 import com.flux.service.BiddingService;
 import com.flux.service.RiderService;
 import com.flux.service.UserService;
+import com.flux.service.WalletService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ public class RiderController {
     private final RiderService riderService;
     private final UserService userService;
     private final BiddingService biddingService;
+    private final WalletService walletService;
 
     @PostMapping("/apply")
     public ResponseEntity<?> applyAsRider(@RequestBody Rider riderData, HttpServletRequest request) {
@@ -178,6 +180,48 @@ public class RiderController {
             return ResponseEntity.ok(transactions);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    public record WithdrawRequest(Double amount, String payoutMethod, String payoutDestination) {}
+
+    @GetMapping("/wallet")
+    public ResponseEntity<?> getRiderWallet(HttpServletRequest request) {
+        try {
+            Long userId = (Long) request.getAttribute("userId");
+            Rider rider = riderService.getOrCreateRiderForUser(userId);
+            Map<String, Object> wallet = walletService.getWalletSummary(WalletService.OWNER_RIDER, rider.getId());
+            Map<String, Object> stats = riderService.getRiderStats(rider.getId());
+            wallet.put("earningsToday", stats.get("earningsToday"));
+            wallet.put("earningsWeek", stats.get("earningsWeek"));
+            wallet.put("earningsMonth", stats.get("earningsMonth"));
+            wallet.put("totalRides", stats.get("totalRides"));
+            wallet.put("averageRating", stats.get("averageRating"));
+            return ResponseEntity.ok(wallet);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to load wallet"
+            ));
+        }
+    }
+
+    @PostMapping("/wallet/withdraw")
+    public ResponseEntity<?> withdrawFromRiderWallet(@RequestBody WithdrawRequest body, HttpServletRequest request) {
+        try {
+            Long userId = (Long) request.getAttribute("userId");
+            Rider rider = riderService.getOrCreateRiderForUser(userId);
+            Map<String, Object> result = walletService.withdraw(
+                    WalletService.OWNER_RIDER,
+                    rider.getId(),
+                    body.amount(),
+                    body.payoutMethod(),
+                    body.payoutDestination()
+            );
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Withdrawal failed"
+            ));
         }
     }
 

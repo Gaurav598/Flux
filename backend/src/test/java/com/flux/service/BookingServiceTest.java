@@ -36,15 +36,18 @@ class BookingServiceTest {
     @Mock RiderService riderService;
     @Mock NotificationService notificationService;
     @Mock RealtimeEventService realtimeEventService;
+    @Mock WalletService walletService;
 
     private BookingService service;
 
     @BeforeEach
     void setUp() {
         service = new BookingService(bookingRepository, bidRepository, userService, riderService,
-                notificationService, realtimeEventService);
+                notificationService, realtimeEventService, walletService);
         lenient().when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(walletService.calculateSplit(any(Double.class)))
+                .thenAnswer(invocation -> new WalletService(null, null).calculateSplit(invocation.getArgument(0)));
     }
 
     @Test
@@ -129,16 +132,19 @@ class BookingServiceTest {
 
     @ParameterizedTest
     @ValueSource(doubles = {100.0, 500.0, 1920.0, 2000.0})
-    void completedRidePaysFullFareWithoutPerRideCommission(double fare) {
+    void completedRideSplitsFare85RiderAnd15Admin(double fare) {
         Rider rider = rider(7L, user(2L));
         Booking booking = booking(100L, user(1L), BookingStatus.IN_PROGRESS, rider, fare);
         when(bookingRepository.findByIdWithLock(100L)).thenReturn(Optional.of(booking));
 
         Booking completed = service.completeRide(100L, 2L);
 
+        double expectedAdmin = WalletService.round2(fare * 0.15);
+        double expectedRider = WalletService.round2(fare - expectedAdmin);
         assertEquals(BookingStatus.COMPLETED, completed.getStatus());
-        assertEquals(fare, completed.getRiderEarning());
-        assertEquals(0.0, completed.getCompanyCommission());
+        assertEquals(expectedRider, completed.getRiderEarning());
+        assertEquals(expectedAdmin, completed.getCompanyCommission());
+        verify(walletService).recordRideSplit(completed);
     }
 
     @Test
