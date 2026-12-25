@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sized cleanly inside Android's 66dp adaptive safe zone (scale 0.68 around 54,54) -->
+<!-- Matte Obsidian Edition — FluxUser (centered cleanly inside 66dp safe zone) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
@@ -9,35 +8,15 @@
     <group
         android:pivotX="50"
         android:pivotY="50"
-        android:scaleX="0.68"
-        android:scaleY="0.68"
+        android:scaleX="0.66"
+        android:scaleY="0.66"
         android:translateX="4"
-        android:translateY="4.6">
-        <path android:pathData="M35,20L80,20L73,34L45.5,34L42.5,46L66,46L59,60L39,60L34,80L20,80Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="20"
-                    android:startY="20"
-                    android:endX="80"
-                    android:endY="80"
-                    android:type="linear">
-                    <item android:offset="0" android:color="#FFFFE066" />
-                    <item android:offset="1" android:color="#FFF5A600" />
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path android:pathData="M71,46L80,46L73,60L64,60Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="64"
-                    android:startY="46"
-                    android:endX="80"
-                    android:endY="60"
-                    android:type="linear">
-                    <item android:offset="0" android:color="#FFFFFBEB" />
-                    <item android:offset="1" android:color="#FFFDE047" />
-                </gradient>
-            </aapt:attr>
-        </path>
+        android:translateY="4.4">
+        <path
+            android:fillColor="#FFF8FAFC"
+            android:pathData="M35,20L80,20L73,34L45.5,34L42.5,46L66,46L59,60L39,60L34,80L20,80Z" />
+        <path
+            android:fillColor="#FF94A3B8"
+            android:pathData="M71,46L80,46L73,60L64,60Z" />
     </group>
 </vector>

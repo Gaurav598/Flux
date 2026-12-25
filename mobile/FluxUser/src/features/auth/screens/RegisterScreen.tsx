@@ -1,10 +1,11 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ActivityIndicator,
   ScrollView,
@@ -23,6 +24,7 @@ import {User, Camera, Phone, Sparkles, ArrowRight} from 'lucide-react-native';
 import {colors} from '../../../theme';
 import {openPrivacyPolicy} from '../../../utils/legalLinks';
 import CardGradient from '../../../components/CardGradient';
+import {AmbientGlowBackdrop} from '../../../components/FluxLogo';
 import {
   AnimatedPressable,
   FadeSlideIn,
@@ -38,6 +40,24 @@ const RegisterScreen = () => {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      e => setKeyboardHeight(e.endCoordinates?.height || 0),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const keyboardOpen = keyboardHeight > 0;
 
   const pickPhoto = async () => {
     const result = await launchImageLibrary({
@@ -126,15 +146,18 @@ const RegisterScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.ambientTop} pointerEvents="none" />
+      <AmbientGlowBackdrop variant="user" />
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            keyboardOpen && {paddingTop: 18, paddingBottom: keyboardHeight + 24},
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <FadeSlideIn delay={0} style={styles.header}>
+          <FadeSlideIn delay={0} style={[styles.header, keyboardOpen && {marginBottom: 14}]}>
             <View style={styles.badge}>
               <Sparkles size={13} color={colors.accent} />
               <Text style={styles.badgeText}>FINAL STEP</Text>
@@ -227,20 +250,12 @@ const RegisterScreen = () => {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
-  ambientTop: {
-    position: 'absolute',
-    top: -110,
-    left: -70,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(245, 183, 0, 0.10)',
-  },
   content: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    justifyContent: 'center',
-    paddingVertical: 32,
+    justifyContent: 'flex-start',
+    paddingTop: 40,
+    paddingBottom: 32,
   },
   header: {alignItems: 'center', marginBottom: 24},
   badge: {

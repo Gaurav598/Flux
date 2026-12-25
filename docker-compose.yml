@@ -69,6 +69,7 @@ services:
     environment:
       FIREBASE_CREDENTIALS_PATH: /opt/flux/firebase-service-account.json
       FIREBASE_API_KEY: ${FIREBASE_API_KEY}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       DB_HOST: postgres
       DB_NAME: ${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}

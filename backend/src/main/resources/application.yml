@@ -68,6 +68,7 @@ google:
 
 firebase:
   api-key: ${FIREBASE_API_KEY:}
+  project-id: ${FIREBASE_PROJECT_ID:}
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
   required: ${FIREBASE_REQUIRED:true}
 

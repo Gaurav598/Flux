@@ -1,10 +1,11 @@
-import React, {useState, useRef} from 'react';
+import React, {useState, useRef, useEffect} from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ActivityIndicator,
   ScrollView,
@@ -38,8 +39,27 @@ const LoginScreen = () => {
   const [loading, setLoadingState] = useState(false);
   const [phoneFocused, setPhoneFocused] = useState(false);
   const [confirmation, setConfirmation] = useState<any>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const dispatch = useDispatch<AppDispatch>();
   const otpInputRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      e => setKeyboardHeight(e.endCoordinates?.height || 0),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const keyboardOpen = keyboardHeight > 0;
 
   const sendOTP = async () => {
     if (!phone || phone.length !== 10) {
@@ -163,9 +183,14 @@ const LoginScreen = () => {
 
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
-          contentContainerStyle={styles.content}
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.content,
+            keyboardOpen && styles.contentKeyboardOpen,
+            keyboardOpen && {paddingBottom: keyboardHeight + 24},
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {otpSent && (
@@ -174,22 +199,33 @@ const LoginScreen = () => {
                 setOtpSent(false);
                 setOtp('');
               }}
-              style={styles.backBtn}>
+              style={[
+                styles.backBtn,
+                keyboardOpen && styles.backBtnCompact,
+              ]}>
               <ChevronLeft size={22} color={colors.text} strokeWidth={2.5} />
             </TouchableOpacity>
           )}
 
-          <FadeSlideIn delay={0} style={styles.brandHeader}>
+          <FadeSlideIn
+            delay={0}
+            style={[
+              styles.brandHeader,
+              otpSent && styles.brandHeaderOtp,
+              keyboardOpen && styles.brandHeaderCompact,
+            ]}>
             <View style={styles.brandIconShadow}>
-              <FluxLogoMark size={52} variant="rider" />
+              <FluxLogoMark size={keyboardOpen ? 44 : 52} variant="rider" />
             </View>
             <View style={styles.brandPill}>
               <Text style={styles.brandPillText}>FLUX CAPTAIN</Text>
             </View>
           </FadeSlideIn>
 
-          <FadeSlideIn delay={70} style={styles.header}>
-            <Text style={styles.title}>
+          <FadeSlideIn
+            delay={70}
+            style={[styles.header, keyboardOpen && styles.headerCompact]}>
+            <Text style={[styles.title, keyboardOpen && styles.titleCompact]}>
               {otpSent ? 'Verify Captain\nCode' : 'Drive & earn\non your terms.'}
             </Text>
             <Text style={styles.subtitle}>
@@ -343,13 +379,16 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    justifyContent: 'center',
-    paddingTop: 56,
-    paddingBottom: 36,
+    justifyContent: 'flex-start',
+    paddingTop: 52,
+    paddingBottom: 32,
+  },
+  contentKeyboardOpen: {
+    paddingTop: 20,
   },
   backBtn: {
     position: 'absolute',
-    top: 20,
+    top: 12,
     left: 24,
     zIndex: 10,
     width: 44,
@@ -361,17 +400,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  backBtnCompact: {
+    top: 8,
+  },
   brandHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginBottom: 24,
   },
+  brandHeaderOtp: {
+    marginTop: 24,
+  },
+  brandHeaderCompact: {
+    marginBottom: 14,
+  },
   brandIconShadow: {
     borderRadius: 14,
-    shadowColor: colors.accent,
+    shadowColor: '#000',
     shadowOffset: {width: 0, height: 8},
-    shadowOpacity: 0.36,
+    shadowOpacity: 0.45,
     shadowRadius: 16,
     elevation: 10,
   },
@@ -389,7 +437,8 @@ const styles = StyleSheet.create({
     color: colors.accent,
     letterSpacing: 1.6,
   },
-  header: {marginBottom: 28},
+  header: {marginBottom: 26},
+  headerCompact: {marginBottom: 16},
   title: {
     fontSize: 34,
     fontWeight: '900',
@@ -397,6 +446,11 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
     lineHeight: 40,
     marginBottom: 10,
+  },
+  titleCompact: {
+    fontSize: 28,
+    lineHeight: 33,
+    marginBottom: 6,
   },
   subtitle: {
     fontSize: 15,

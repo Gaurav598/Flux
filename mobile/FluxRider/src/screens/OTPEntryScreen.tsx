@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {ArrowLeft} from 'lucide-react-native';
@@ -17,6 +21,22 @@ const OTPEntryScreen = ({route, navigation}: any) => {
   const {bookingId} = route.params;
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      e => setKeyboardHeight(e.endCoordinates?.height || 0),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleVerifyOTP = async () => {
     if (otp.length !== 4) {
@@ -68,49 +88,62 @@ const OTPEntryScreen = ({route, navigation}: any) => {
         <Text style={styles.headerTitle}>Enter OTP</Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.iconContainer}>
-          <Text style={styles.iconText}>🔐</Text>
-        </View>
-
-        <Text style={styles.title}>Verify with User</Text>
-        <Text style={styles.subtitle}>
-          Ask the user for the 4-digit OTP displayed on their screen
-        </Text>
-
-        <View style={styles.otpContainer}>
-          <TextInput
-            style={styles.otpInput}
-            value={otp}
-            onChangeText={text =>
-              setOtp(text.replace(/[^0-9]/g, '').slice(0, 4))
-            }
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="0000"
-            placeholderTextColor={colors.textMute}
-            autoFocus
-          />
-        </View>
-
-        <TouchableOpacity
-          style={[
-            styles.verifyBtn,
-            (!otp || otp.length !== 4) && styles.verifyBtnDisabled,
+      <KeyboardAvoidingView
+        style={{flex: 1}}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            keyboardHeight > 0 && {
+              paddingTop: 20,
+              paddingBottom: keyboardHeight + 24,
+            },
           ]}
-          onPress={handleVerifyOTP}
-          disabled={loading || !otp || otp.length !== 4}>
-          {loading ? (
-            <ActivityIndicator color={colors.onAccent} />
-          ) : (
-            <Text style={styles.verifyBtnText}>Verify & Start Ride</Text>
-          )}
-        </TouchableOpacity>
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.iconContainer}>
+            <Text style={styles.iconText}>🔐</Text>
+          </View>
 
-        <Text style={styles.helpText}>
-          The OTP ensures you're picking up the correct passenger
-        </Text>
-      </View>
+          <Text style={styles.title}>Verify with User</Text>
+          <Text style={styles.subtitle}>
+            Ask the user for the 4-digit OTP displayed on their screen
+          </Text>
+
+          <View style={styles.otpContainer}>
+            <TextInput
+              style={styles.otpInput}
+              value={otp}
+              onChangeText={text =>
+                setOtp(text.replace(/[^0-9]/g, '').slice(0, 4))
+              }
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="0000"
+              placeholderTextColor={colors.textMute}
+              autoFocus
+            />
+          </View>
+
+          <TouchableOpacity
+            style={[
+              styles.verifyBtn,
+              (!otp || otp.length !== 4) && styles.verifyBtnDisabled,
+            ]}
+            onPress={handleVerifyOTP}
+            disabled={loading || !otp || otp.length !== 4}>
+            {loading ? (
+              <ActivityIndicator color={colors.onAccent} />
+            ) : (
+              <Text style={styles.verifyBtnText}>Verify & Start Ride</Text>
+            )}
+          </TouchableOpacity>
+
+          <Text style={styles.helpText}>
+            The OTP ensures you're picking up the correct passenger
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -143,19 +176,20 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   content: {
-    flex: 1,
-    paddingHorizontal: 30,
-    paddingTop: 60,
+    flexGrow: 1,
+    paddingHorizontal: 28,
+    paddingTop: 28,
+    paddingBottom: 32,
     alignItems: 'center',
   },
   iconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     backgroundColor: colors.surfaceAlt,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 20,
   },
   iconText: {
     fontSize: 50,
