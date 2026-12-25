@@ -11,7 +11,8 @@ import {
   Animated,
   useWindowDimensions,
 } from 'react-native';
-import MapView, {Marker, PROVIDER_DEFAULT, Polyline, UrlTile} from 'react-native-maps';
+import MapView, {Marker, Polyline} from 'react-native-maps';
+import ReliableMapView from '../components/ReliableMapView';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
 import {getDrivingRoute} from '../services/directionsService';
@@ -27,6 +28,8 @@ import {
 import {colors, normalizeVehicleId} from '../theme';
 import {ApproachingVehicleMarker, UserLocationMarker} from '../components/MapMarkers';
 import CardGradient from '../components/CardGradient';
+import {subscribeToBookingRealtime} from '../services/realtimeService';
+import {DEFAULT_MAP_COORDINATE, toMapCoordinate} from '../utils/mapCoordinates';
 
 interface Booking {
   id: number;
@@ -62,19 +65,21 @@ const ActiveBookingScreen = () => {
 
   const mapRef = useRef<MapView>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
+  const bookingRef = useRef<Booking | null>(null);
   const [userOtp, setUserOtp] = useState<string>('');
   const [loading, setLoading] = useState(true);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [locationRecordedAt, setLocationRecordedAt] = useState<string | null>(null);
   const [routeCoords, setRouteCoords] = useState<any[]>([]);
+  const [estimatedArrivalMinutes, setEstimatedArrivalMinutes] = useState<number | null>(null);
   const animatedLatitude = useRef(new Animated.Value(0)).current;
   const animatedLongitude = useRef(new Animated.Value(0)).current;
   const cancelledHandled = useRef(false);
   const completedHandled = useRef(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const asCoordinate = (value: unknown, fallback: number) => {
-    const num = Number(value);
-    return Number.isFinite(num) ? num : fallback;
-  };
+  const lastRouteRequestAt = useRef(0);
+  const lastRouteStatus = useRef<string | null>(null);
+  const lastFittedStatus = useRef<string | null>(null);
 
   const fetchBookingDetails = useCallback(async () => {
     if (!Number.isFinite(bookingId) || bookingId <= 0) {
@@ -85,40 +90,52 @@ const ActiveBookingScreen = () => {
     try {
       const response = await api.get(`/bookings/${bookingId}`);
       const payload = response.data || {};
-      const fallbackPickupLat = booking?.pickupLatitude || 28.6139;
-      const fallbackPickupLng = booking?.pickupLongitude || 77.209;
-      const fallbackDropLat = booking?.dropLatitude || fallbackPickupLat;
-      const fallbackDropLng = booking?.dropLongitude || fallbackPickupLng;
+      const currentBooking = bookingRef.current;
+      const previousPickup =
+        toMapCoordinate(
+          currentBooking?.pickupLatitude,
+          currentBooking?.pickupLongitude,
+        ) || DEFAULT_MAP_COORDINATE;
+      const pickup =
+        toMapCoordinate(payload.pickupLatitude, payload.pickupLongitude) ||
+        previousPickup;
+      const drop =
+        toMapCoordinate(payload.dropLatitude, payload.dropLongitude) ||
+        toMapCoordinate(
+          currentBooking?.dropLatitude,
+          currentBooking?.dropLongitude,
+        ) ||
+        pickup;
+      const riderCoordinate =
+        toMapCoordinate(
+          payload.rider?.currentLatitude,
+          payload.rider?.currentLongitude,
+        ) || pickup;
 
       const newBooking = {
         ...payload,
-        pickupLatitude: asCoordinate(payload.pickupLatitude, fallbackPickupLat),
-        pickupLongitude: asCoordinate(payload.pickupLongitude, fallbackPickupLng),
-        dropLatitude: asCoordinate(payload.dropLatitude, fallbackDropLat),
-        dropLongitude: asCoordinate(payload.dropLongitude, fallbackDropLng),
+        pickupLatitude: pickup.latitude,
+        pickupLongitude: pickup.longitude,
+        dropLatitude: drop.latitude,
+        dropLongitude: drop.longitude,
         rider: payload.rider
           ? {
               ...payload.rider,
-              currentLatitude: asCoordinate(
-                payload.rider.currentLatitude,
-                asCoordinate(payload.pickupLatitude, fallbackPickupLat),
-              ),
-              currentLongitude: asCoordinate(
-                payload.rider.currentLongitude,
-                asCoordinate(payload.pickupLongitude, fallbackPickupLng),
-              ),
+              currentLatitude: riderCoordinate.latitude,
+              currentLongitude: riderCoordinate.longitude,
             }
           : null,
       };
 
-      if (booking && newBooking.rider) {
+      if (currentBooking && newBooking.rider) {
         const newLat =
-          newBooking.rider.currentLatitude || newBooking.pickupLatitude;
+          newBooking.rider.currentLatitude ?? newBooking.pickupLatitude;
         const newLng =
-          newBooking.rider.currentLongitude || newBooking.pickupLongitude;
-        const oldLat = booking.rider?.currentLatitude || booking.pickupLatitude;
+          newBooking.rider.currentLongitude ?? newBooking.pickupLongitude;
+        const oldLat =
+          currentBooking.rider?.currentLatitude ?? currentBooking.pickupLatitude;
         const oldLng =
-          booking.rider?.currentLongitude || booking.pickupLongitude;
+          currentBooking.rider?.currentLongitude ?? currentBooking.pickupLongitude;
 
         if (
           Math.abs(newLat - oldLat) > 0.0001 ||
@@ -139,14 +156,18 @@ const ActiveBookingScreen = () => {
         }
       } else if (newBooking.rider) {
         animatedLatitude.setValue(
-          newBooking.rider.currentLatitude || newBooking.pickupLatitude,
+          newBooking.rider.currentLatitude ?? newBooking.pickupLatitude,
         );
         animatedLongitude.setValue(
-          newBooking.rider.currentLongitude || newBooking.pickupLongitude,
+          newBooking.rider.currentLongitude ?? newBooking.pickupLongitude,
         );
       }
 
+      bookingRef.current = newBooking;
       setBooking(newBooking);
+      if (payload.rider?.lastLocationUpdate) {
+        setLocationRecordedAt(payload.rider.lastLocationUpdate);
+      }
 
       if (newBooking.status === 'COMPLETED' && !completedHandled.current) {
         completedHandled.current = true;
@@ -189,7 +210,7 @@ const ActiveBookingScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, [animatedLatitude, animatedLongitude, booking, bookingId, navigation]);
+  }, [animatedLatitude, animatedLongitude, bookingId, navigation]);
 
   const fetchUserOtp = useCallback(async () => {
     try {
@@ -208,13 +229,53 @@ const ActiveBookingScreen = () => {
     }
 
     fetchBookingDetails();
-    intervalRef.current = setInterval(fetchBookingDetails, 7000);
+    intervalRef.current = setInterval(fetchBookingDetails, 30000);
     return () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
       }
     };
   }, [bookingId, fetchBookingDetails, fetchUserOtp]);
+
+  useEffect(() => {
+    let unsubscribe: () => void = () => {};
+    let mounted = true;
+    if (!Number.isFinite(bookingId) || bookingId <= 0) return undefined;
+
+    void subscribeToBookingRealtime(bookingId, {
+      onConnected: fetchBookingDetails,
+      onStatus: fetchBookingDetails,
+      onConnectionChange: connected => mounted && setRealtimeConnected(connected),
+      onLocation: event => {
+        if (!mounted) return;
+        const coordinate = toMapCoordinate(event.latitude, event.longitude);
+        if (!coordinate) return;
+        setLocationRecordedAt(event.recordedAt || null);
+        setBooking(current => {
+          const updated = current?.rider
+            ? {
+                ...current,
+                rider: {
+                  ...current.rider,
+                  currentLatitude: coordinate.latitude,
+                  currentLongitude: coordinate.longitude,
+                },
+              }
+            : current;
+          bookingRef.current = updated;
+          return updated;
+        });
+      },
+    }).then(cleanup => {
+      if (mounted) unsubscribe = cleanup;
+      else cleanup();
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [bookingId, fetchBookingDetails]);
 
   useEffect(() => {
     if (booking?.status === 'RIDER_ARRIVED') {
@@ -225,15 +286,25 @@ const ActiveBookingScreen = () => {
   }, [booking?.status, fetchUserOtp]);
 
   useEffect(() => {
-    if (booking && booking.rider && mapRef.current) {
-      const riderLocation = {
-        latitude: booking.rider.currentLatitude || booking.pickupLatitude,
-        longitude: booking.rider.currentLongitude || booking.pickupLongitude,
-      };
+    if (
+      booking &&
+      booking.rider &&
+      mapRef.current &&
+      lastFittedStatus.current !== booking.status
+    ) {
+      const riderLocation =
+        toMapCoordinate(
+          booking.rider.currentLatitude,
+          booking.rider.currentLongitude,
+        ) || {latitude: booking.pickupLatitude, longitude: booking.pickupLongitude};
+      const target =
+        booking.status === 'IN_PROGRESS'
+          ? {latitude: booking.dropLatitude, longitude: booking.dropLongitude}
+          : {latitude: booking.pickupLatitude, longitude: booking.pickupLongitude};
 
       const coordinates = [
         riderLocation,
-        {latitude: booking.pickupLatitude, longitude: booking.pickupLongitude},
+        target,
       ];
 
       mapRef.current.fitToCoordinates(coordinates, {
@@ -245,15 +316,24 @@ const ActiveBookingScreen = () => {
         },
         animated: true,
       });
+      lastFittedStatus.current = booking.status;
     }
   }, [booking, windowHeight]);
 
   useEffect(() => {
     if (booking && booking.rider) {
-      const riderLocation = {
-        latitude: booking.rider.currentLatitude || booking.pickupLatitude,
-        longitude: booking.rider.currentLongitude || booking.pickupLongitude,
-      };
+      const now = Date.now();
+      const statusChanged = lastRouteStatus.current !== booking.status;
+      if (!statusChanged && now - lastRouteRequestAt.current < 15000) {
+        return;
+      }
+      lastRouteRequestAt.current = now;
+      lastRouteStatus.current = booking.status;
+      const riderLocation =
+        toMapCoordinate(
+          booking.rider.currentLatitude,
+          booking.rider.currentLongitude,
+        ) || {latitude: booking.pickupLatitude, longitude: booking.pickupLongitude};
       const destination =
         booking.status === 'IN_PROGRESS'
           ? {
@@ -268,6 +348,14 @@ const ActiveBookingScreen = () => {
       getDrivingRoute(riderLocation, destination).then(res => {
         if (res && res.coordinates) {
           setRouteCoords(res.coordinates);
+          const age = locationRecordedAt
+            ? Date.now() - Date.parse(locationRecordedAt)
+            : Number.POSITIVE_INFINITY;
+          setEstimatedArrivalMinutes(
+            age <= 30_000 ? Math.max(1, Math.round(res.durationMin)) : null,
+          );
+        } else {
+          setEstimatedArrivalMinutes(null);
         }
       });
     }
@@ -280,6 +368,7 @@ const ActiveBookingScreen = () => {
     booking?.dropLatitude,
     booking?.dropLongitude,
     booking,
+    locationRecordedAt,
   ]);
 
   const handleCallRider = () => {
@@ -377,19 +466,26 @@ const ActiveBookingScreen = () => {
   }
 
   const statusInfo = getStatusInfo();
-  const riderLocation = {
-    latitude: booking.rider.currentLatitude || booking.pickupLatitude,
-    longitude: booking.rider.currentLongitude || booking.pickupLongitude,
-  };
+  const riderLocation =
+    toMapCoordinate(
+      booking.rider.currentLatitude,
+      booking.rider.currentLongitude,
+    ) || {latitude: booking.pickupLatitude, longitude: booking.pickupLongitude};
   const vehicleId = normalizeVehicleId(
     booking.rider?.vehicleType || (booking as any).serviceType,
   );
+  const locationAgeSeconds = locationRecordedAt
+    ? Math.max(
+        0,
+        Math.floor((Date.now() - new Date(locationRecordedAt).getTime()) / 1000),
+      )
+    : null;
+  const locationIsFresh = locationAgeSeconds !== null && locationAgeSeconds <= 30;
 
   return (
     <View style={styles.container}>
-      <MapView
+      <ReliableMapView
         ref={mapRef}
-        provider={PROVIDER_DEFAULT}
         style={styles.map}
         initialRegion={{
           latitude: booking.pickupLatitude,
@@ -397,12 +493,6 @@ const ActiveBookingScreen = () => {
           latitudeDelta: 0.05,
           longitudeDelta: 0.05,
         }}>
-        <UrlTile
-          urlTemplate="https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-          maximumZ={19}
-          flipY={false}
-          zIndex={-1}
-        />
         <ApproachingVehicleMarker
           coordinate={riderLocation}
           vehicleId={vehicleId}
@@ -436,7 +526,7 @@ const ActiveBookingScreen = () => {
             strokeColor={colors.accent}
           />
         )}
-      </MapView>
+      </ReliableMapView>
 
       <ScrollView
         style={[styles.bottomSheet, {maxHeight: windowHeight * 0.62}]}
@@ -448,6 +538,15 @@ const ActiveBookingScreen = () => {
             {statusInfo.text}
           </Text>
         </View>
+        <Text style={styles.connectionText}>
+          {realtimeConnected ? 'Live updates connected' : 'Reconnecting · periodic sync active'}
+          {locationAgeSeconds !== null
+            ? ` · location ${locationIsFresh ? `${locationAgeSeconds}s ago` : `stale (${locationAgeSeconds}s)`}`
+            : ''}
+          {locationIsFresh && estimatedArrivalMinutes !== null
+            ? ` · ETA ${estimatedArrivalMinutes} min`
+            : ''}
+        </Text>
 
         {booking.status === 'RIDER_ARRIVED' && userOtp !== '' && (
           <View style={styles.otpCard}>
@@ -652,6 +751,14 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     textTransform: 'uppercase',
     letterSpacing: 1,
+  },
+  connectionText: {
+    color: colors.textMute,
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: -8,
+    marginBottom: 14,
   },
   otpCard: {
     backgroundColor: colors.accentSoft,
