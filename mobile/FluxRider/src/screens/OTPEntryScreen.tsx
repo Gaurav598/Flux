@@ -1,26 +1,53 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ActivityIndicator,
-  SafeAreaView,
+  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  ScrollView,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {ArrowLeft} from 'lucide-react-native';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
+import {showFluxAlert} from '../context/AlertContext';
 
 const OTPEntryScreen = ({route, navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {bookingId} = route.params;
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      e => setKeyboardHeight(e.endCoordinates?.height || 0),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleVerifyOTP = async () => {
     if (otp.length !== 4) {
-      Alert.alert('Invalid OTP', 'Please enter a 4-digit OTP');
+      showFluxAlert({
+        title: 'Invalid OTP',
+        message: 'Please enter the 4-digit boarding OTP from the passenger.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -30,17 +57,24 @@ const OTPEntryScreen = ({route, navigation}: any) => {
         params: {otp},
       });
 
-      Alert.alert('Success', 'Ride started! Navigate to destination.', [
-        {
-          text: 'OK',
-          onPress: () => navigation.replace('RideTracking', {bookingId}),
-        },
-      ]);
+      showFluxAlert({
+        title: 'Trip Started',
+        message: 'OTP verified! Navigate safely to the destination.',
+        variant: 'success',
+        buttons: [
+          {
+            text: 'Open Tracking',
+            onPress: () => navigation.replace('RideTracking', {bookingId}),
+          },
+        ],
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Invalid OTP. Please try again.',
-      );
+      showFluxAlert({
+        title: 'Incorrect OTP',
+        message:
+          error.response?.data?.message || 'Invalid OTP. Please try again.',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -50,61 +84,74 @@ const OTPEntryScreen = ({route, navigation}: any) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => { if (navigation.canGoBack()) { navigation.goBack(); } }}
           style={styles.backBtn}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Enter OTP</Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.iconContainer}>
-          <Text style={styles.iconText}>🔐</Text>
-        </View>
-
-        <Text style={styles.title}>Verify with User</Text>
-        <Text style={styles.subtitle}>
-          Ask the user for the 4-digit OTP displayed on their screen
-        </Text>
-
-        <View style={styles.otpContainer}>
-          <TextInput
-            style={styles.otpInput}
-            value={otp}
-            onChangeText={text =>
-              setOtp(text.replace(/[^0-9]/g, '').slice(0, 4))
-            }
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="0000"
-            placeholderTextColor={colors.textMute}
-            autoFocus
-          />
-        </View>
-
-        <TouchableOpacity
-          style={[
-            styles.verifyBtn,
-            (!otp || otp.length !== 4) && styles.verifyBtnDisabled,
+      <KeyboardAvoidingView
+        style={{flex: 1}}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            keyboardHeight > 0 && {
+              paddingTop: 20,
+              paddingBottom: keyboardHeight + 24,
+            },
           ]}
-          onPress={handleVerifyOTP}
-          disabled={loading || !otp || otp.length !== 4}>
-          {loading ? (
-            <ActivityIndicator color={colors.onAccent} />
-          ) : (
-            <Text style={styles.verifyBtnText}>Verify & Start Ride</Text>
-          )}
-        </TouchableOpacity>
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.iconContainer}>
+            <Text style={styles.iconText}>🔐</Text>
+          </View>
 
-        <Text style={styles.helpText}>
-          The OTP ensures you're picking up the correct passenger
-        </Text>
-      </View>
+          <Text style={styles.title}>Verify with User</Text>
+          <Text style={styles.subtitle}>
+            Ask the user for the 4-digit OTP displayed on their screen
+          </Text>
+
+          <View style={styles.otpContainer}>
+            <TextInput
+              style={styles.otpInput}
+              value={otp}
+              onChangeText={text =>
+                setOtp(text.replace(/[^0-9]/g, '').slice(0, 4))
+              }
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="0000"
+              placeholderTextColor={colors.textMute}
+              autoFocus
+            />
+          </View>
+
+          <TouchableOpacity
+            style={[
+              styles.verifyBtn,
+              (!otp || otp.length !== 4) && styles.verifyBtnDisabled,
+            ]}
+            onPress={handleVerifyOTP}
+            disabled={loading || !otp || otp.length !== 4}>
+            {loading ? (
+              <ActivityIndicator color={colors.onAccent} />
+            ) : (
+              <Text style={styles.verifyBtnText}>Verify & Start Ride</Text>
+            )}
+          </TouchableOpacity>
+
+          <Text style={styles.helpText}>
+            The OTP ensures you're picking up the correct passenger
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -132,19 +179,20 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   content: {
-    flex: 1,
-    paddingHorizontal: 30,
-    paddingTop: 60,
+    flexGrow: 1,
+    paddingHorizontal: 28,
+    paddingTop: 28,
+    paddingBottom: 32,
     alignItems: 'center',
   },
   iconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     backgroundColor: colors.surfaceAlt,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 20,
   },
   iconText: {
     fontSize: 50,
@@ -206,6 +254,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-});
+});;
 
 export default OTPEntryScreen;

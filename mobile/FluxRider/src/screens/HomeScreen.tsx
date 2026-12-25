@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   Switch,
-  Alert,
   StyleSheet,
   useWindowDimensions,
   ScrollView,
@@ -15,19 +14,28 @@ import {
   Image,
   StatusBar,
 } from 'react-native';
-import MapView, {Circle, Marker, PROVIDER_DEFAULT, UrlTile} from 'react-native-maps';
+import MapView, {Circle, Marker} from 'react-native-maps';
+import ReliableMapView from '../components/ReliableMapView';
 import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
 import {
   toggleOnlineStatus,
+  setOnlineStatus,
   setEarnings,
   updateLocation,
 } from '../store/slices/riderSlice';
 import api from '../config/api';
+import {subscribeToRiderStatusRealtime} from '../services/realtimeService';
 import {
   getCurrentLocation as fetchCurrentLocation,
   requestLocationPermission,
 } from '../services/locationService';
+import {reverseGeocode} from '../services/placesService';
+import {
+  DEFAULT_LOCATION_LABEL,
+  DEFAULT_MAP_COORDINATE,
+  isInsideIndiaServiceArea,
+} from '../utils/mapCoordinates';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Bell,
@@ -37,19 +45,21 @@ import {
   Clock,
   Shield,
   List,
+  MapPin,
 } from 'lucide-react-native';
-import {
-  colors,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../theme';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, PulseDot} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 
 const INITIAL_SHEET_VISIBLE_RATIO = 0.55;
 const EXPANDED_SHEET_VISIBLE_RATIO = 0.75;
 const COLLAPSED_SHEET_VISIBLE_RATIO = 0.28;
 
 const HomeScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height} = useWindowDimensions();
   const maxSheetHeight = height * EXPANDED_SHEET_VISIBLE_RATIO;
   const initialSheetOffset =
@@ -67,12 +77,14 @@ const HomeScreen = ({navigation}: any) => {
   ).current;
   const sheetOffsetRef = useRef(initialSheetOffset);
 
+  const lastBlockedAlertRef = useRef<string | null>(null);
   const [location, setLocation] = useState({
-    latitude: 28.6139,
-    longitude: 77.209,
-    latitudeDelta: 0.0122,
-    longitudeDelta: 0.0121,
+    latitude: DEFAULT_MAP_COORDINATE.latitude,
+    longitude: DEFAULT_MAP_COORDINATE.longitude,
+    latitudeDelta: 0.015,
+    longitudeDelta: 0.015,
   });
+  const [locationAddress, setLocationAddress] = useState(DEFAULT_LOCATION_LABEL);
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
   const [profile, setProfile] = useState<any>(null);
@@ -129,15 +141,34 @@ const HomeScreen = ({navigation}: any) => {
   const getCurrentLocation = useCallback(async () => {
     try {
       setLocationLoading(true);
-      const position = await fetchCurrentLocation();
+      const rawPos = await fetchCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawPos.latitude,
+        rawPos.longitude,
+      );
+      const position = inIndia ? rawPos : DEFAULT_MAP_COORDINATE;
       const newLocation = {
         latitude: position.latitude,
         longitude: position.longitude,
-        latitudeDelta: 0.0122,
-        longitudeDelta: 0.0121,
+        latitudeDelta: 0.015,
+        longitudeDelta: 0.015,
       };
       setLocation(newLocation);
+      setLocationAddress(
+        inIndia
+          ? `${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)}`
+          : DEFAULT_LOCATION_LABEL,
+      );
       mapRef.current?.animateToRegion(newLocation, 800);
+      if (inIndia) {
+        reverseGeocode(position.latitude, position.longitude)
+          .then(addr => {
+            if (addr) {
+              setLocationAddress(addr);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (error) {
       console.log('Location error:', error);
     } finally {
@@ -149,24 +180,77 @@ const HomeScreen = ({navigation}: any) => {
     const granted = await requestLocationPermission();
     setHasLocationPermission(granted);
     if (!granted) {
-      Alert.alert(
-        'Location Required',
-        'Please enable location permission to receive nearby bookings.',
-      );
+      showFluxAlert({
+        title: 'Location Access Needed',
+        message: 'Please enable location permission to receive nearby ride requests.',
+        variant: 'warning',
+      });
       return;
     }
 
     await getCurrentLocation();
   }, [getCurrentLocation]);
 
+  const applyAuthoritativeRiderStatus = useCallback(
+    (
+      status?: string | null,
+      suspensionReason?: string | null,
+      rejectionReason?: string | null,
+    ) => {
+      const normalized = String(status || '').toUpperCase();
+      if (!normalized) {
+        return;
+      }
+      const online = normalized === 'AVAILABLE' || normalized === 'ON_RIDE';
+      dispatch(setOnlineStatus(online));
+
+      if (normalized === 'SUSPENDED' || normalized === 'BANNED' || normalized === 'INACTIVE') {
+        const alertKey = `${normalized}:${suspensionReason || rejectionReason || ''}`;
+        if (lastBlockedAlertRef.current !== alertKey) {
+          lastBlockedAlertRef.current = alertKey;
+          const title =
+            normalized === 'SUSPENDED'
+              ? 'Account Suspended'
+              : normalized === 'BANNED'
+              ? 'Application Rejected'
+              : 'Account Inactive';
+          const reason =
+            normalized === 'SUSPENDED'
+              ? suspensionReason
+              : normalized === 'BANNED'
+              ? rejectionReason
+              : 'Your captain pass is inactive.';
+          showFluxAlert({
+            title,
+            message:
+              reason ||
+              'You have been set offline by admin. Please contact Flux support.',
+            variant: 'warning',
+          });
+        }
+      } else {
+        lastBlockedAlertRef.current = null;
+      }
+    },
+    [dispatch],
+  );
+
   const fetchRiderProfile = useCallback(async () => {
     try {
       const response = await api.get('/rider/profile');
-      setProfile(response.data || null);
+      const data = response.data || null;
+      setProfile(data);
+      if (data?.status) {
+        applyAuthoritativeRiderStatus(
+          data.status,
+          data.suspensionReason,
+          data.rejectionReason,
+        );
+      }
     } catch (error) {
       console.log('Error fetching rider profile:', error);
     }
-  }, []);
+  }, [applyAuthoritativeRiderStatus]);
 
   const fetchRealEarnings = useCallback(async () => {
     try {
@@ -197,10 +281,25 @@ const HomeScreen = ({navigation}: any) => {
 
   const startLocationTracking = useCallback(async () => {
     try {
-      const position = await fetchCurrentLocation();
-      const {latitude, longitude} = position;
+      const rawPos = await fetchCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawPos.latitude,
+        rawPos.longitude,
+      );
+      const {latitude, longitude} = inIndia ? rawPos : DEFAULT_MAP_COORDINATE;
       dispatch(updateLocation({latitude, longitude}));
       setLocation(prev => ({...prev, latitude, longitude}));
+      if (inIndia) {
+        reverseGeocode(latitude, longitude)
+          .then(addr => {
+            if (addr) {
+              setLocationAddress(addr);
+            }
+          })
+          .catch(() => {});
+      } else {
+        setLocationAddress(DEFAULT_LOCATION_LABEL);
+      }
       api
         .patch('/rider/location', null, {
           params: {latitude, longitude},
@@ -218,11 +317,53 @@ const HomeScreen = ({navigation}: any) => {
       checkActiveRide();
 
       const rideCheckInterval = setInterval(checkActiveRide, 5000);
+      const profileCheckInterval = setInterval(fetchRiderProfile, 5000);
       return () => {
         clearInterval(rideCheckInterval);
+        clearInterval(profileCheckInterval);
       };
     }, [checkActiveRide, fetchRealEarnings, fetchRiderProfile])
   );
+
+  useEffect(() => {
+    if (!profile?.id) {
+      return;
+    }
+    let active = true;
+    let cleanup: (() => void) | undefined;
+    subscribeToRiderStatusRealtime(Number(profile.id), event => {
+      if (!active) {
+        return;
+      }
+      setProfile((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              status: event.status,
+              subscriptionActive:
+                event.subscriptionActive ?? prev.subscriptionActive,
+              suspensionReason: event.suspensionReason ?? prev.suspensionReason,
+              rejectionReason: event.rejectionReason ?? prev.rejectionReason,
+            }
+          : prev,
+      );
+      applyAuthoritativeRiderStatus(
+        event.status,
+        event.suspensionReason,
+        event.rejectionReason,
+      );
+    }).then(unsub => {
+      if (active) {
+        cleanup = unsub;
+      } else {
+        unsub();
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [applyAuthoritativeRiderStatus, profile?.id]);
 
   useEffect(() => {
     requestAndLoadLocation();
@@ -253,40 +394,47 @@ const HomeScreen = ({navigation}: any) => {
 
       if (newStatus) {
         await startLocationTracking();
-        Alert.alert(
-          'You are now online',
-          'You will receive booking notifications',
-        );
+        showFluxAlert({
+          title: 'You are Online',
+          message: 'Live dispatch active. Nearby ride requests will appear immediately.',
+          variant: 'success',
+        });
       } else {
-        Alert.alert('You are now offline', 'You will not receive new bookings');
+        showFluxAlert({
+          title: 'You are Offline',
+          message: 'You are paused and will not receive new ride pings.',
+          variant: 'info',
+        });
       }
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to update status',
-      );
+      const serverData = error.response?.data;
+      const msg =
+        typeof serverData === 'string' && serverData.trim()
+          ? serverData.trim()
+          : serverData?.message || 'Failed to update online status';
+      void fetchRiderProfile();
+      showFluxAlert({
+        title: 'Cannot Go Online',
+        message: msg,
+        variant: 'warning',
+      });
     }
   };
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.bg}
+      />
       <View style={styles.mapContainer}>
-        <MapView
+        <ReliableMapView
           ref={mapRef}
-          provider={PROVIDER_DEFAULT}
           style={StyleSheet.absoluteFill}
           region={location}
           showsUserLocation={false}
           showsMyLocationButton={false}
           showsCompass={false}>
-          {/* CartoDB Dark Matter tiles — no API key required */}
-          <UrlTile
-            urlTemplate="https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-            maximumZ={19}
-            flipY={false}
-            zIndex={-1}
-          />
           <Circle
             center={location}
             radius={40}
@@ -303,7 +451,7 @@ const HomeScreen = ({navigation}: any) => {
               <View style={styles.blueDotInner} />
             </View>
           </Marker>
-        </MapView>
+        </ReliableMapView>
 
         <View style={[styles.headerOverlay, {top: insets.top + 8}]}>
           <View style={styles.headerLeft}>
@@ -312,13 +460,24 @@ const HomeScreen = ({navigation}: any) => {
                 styles.statusBadge,
                 {
                   backgroundColor: isOnline
-                    ? colors.success
-                    : colors.surfaceAlt,
+                    ? 'rgba(16, 185, 129, 0.22)'
+                    : isDark
+                    ? 'rgba(16, 18, 26, 0.92)'
+                    : 'rgba(255, 255, 255, 0.94)',
+                  borderColor: isOnline ? colors.success : colors.borderStrong,
                 },
               ]}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>
-                {isOnline ? 'ONLINE' : 'OFFLINE'}
+              <PulseDot
+                color={isOnline ? colors.success : colors.textMute}
+                size={8}
+                style={{marginRight: 9}}
+              />
+              <Text
+                style={[
+                  styles.statusText,
+                  {color: isOnline ? colors.success : colors.textSub},
+                ]}>
+                {isOnline ? 'ONLINE · LIVE' : 'OFFLINE'}
               </Text>
             </View>
           </View>
@@ -329,6 +488,71 @@ const HomeScreen = ({navigation}: any) => {
             <View style={styles.notificationDot} />
           </TouchableOpacity>
         </View>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            showFluxAlert({
+              title: 'Your Current Location',
+              message: `${locationAddress}\n\nGPS: ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`,
+              variant: 'info',
+              buttons: [
+                {
+                  text: 'IGI Airport',
+                  style: 'cancel',
+                  onPress: () => {
+                    const fallback = {
+                      latitude: DEFAULT_MAP_COORDINATE.latitude,
+                      longitude: DEFAULT_MAP_COORDINATE.longitude,
+                      latitudeDelta: 0.015,
+                      longitudeDelta: 0.015,
+                    };
+                    setLocation(fallback);
+                    setLocationAddress(DEFAULT_LOCATION_LABEL);
+                    dispatch(
+                      updateLocation({
+                        latitude: fallback.latitude,
+                        longitude: fallback.longitude,
+                      }),
+                    );
+                    api
+                      .patch('/rider/location', null, {
+                        params: {
+                          latitude: fallback.latitude,
+                          longitude: fallback.longitude,
+                        },
+                      })
+                      .catch(() => {});
+                  },
+                },
+                {
+                  text: 'Refresh GPS',
+                  style: 'default',
+                  onPress: () => {
+                    void getCurrentLocation();
+                  },
+                },
+              ],
+            });
+          }}
+          style={[
+            styles.locationPill,
+            {
+              top: insets.top + 66,
+              backgroundColor: isDark
+                ? 'rgba(16, 18, 26, 0.92)'
+                : 'rgba(255, 255, 255, 0.94)',
+              borderColor: isDark ? colors.borderStrong : colors.border,
+            },
+          ]}>
+          <MapPin size={15} color={colors.success} strokeWidth={2.4} />
+          <Text style={styles.locationPillText} numberOfLines={1}>
+            {locationAddress}
+          </Text>
+          <Text style={styles.locationPillCoords}>
+            {location.latitude.toFixed(3)}, {location.longitude.toFixed(3)}
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={[
@@ -419,10 +643,12 @@ const HomeScreen = ({navigation}: any) => {
             </View>
             <View style={styles.earningsRow}>
               <Text style={styles.earningsAmount}>₹{earnings.today}</Text>
-              <View style={styles.earningsBadge}>
-                <TrendingUp size={12} color={colors.success} />
-                <Text style={styles.earningsBadgeText}>+12%</Text>
-              </View>
+              {earnings.today > 0 ? (
+                <View style={styles.earningsBadge}>
+                  <TrendingUp size={12} color={colors.success} />
+                  <Text style={styles.earningsBadgeText}>Active</Text>
+                </View>
+              ) : null}
             </View>
             <View style={styles.earningsFooter}>
               <Text style={styles.earningsWeekly}>
@@ -435,29 +661,26 @@ const HomeScreen = ({navigation}: any) => {
           </View>
 
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, {backgroundColor: colors.accentSoft}]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnVolt]}
               onPress={() => navigation.navigate('AvailableBookings')}>
               <List size={22} color={colors.accent} strokeWidth={2.5} />
               <Text style={styles.actionText}>Orders</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                {backgroundColor: 'rgba(59,130,246,0.16)'},
-              ]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnInfo]}
               onPress={() => navigation.navigate('MyBids')}>
               <Clock size={22} color={colors.info} strokeWidth={2.5} />
               <Text style={styles.actionText}>My Bids</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
 
-            <TouchableOpacity
-              style={[styles.actionBtn, {backgroundColor: colors.successSoft}]}
+            <AnimatedPressable
+              style={[styles.actionBtn, styles.actionBtnSuccess]}
               onPress={() => navigation.navigate('Documents')}>
               <Shield size={22} color={colors.success} strokeWidth={2.5} />
               <Text style={styles.actionText}>Docs</Text>
-            </TouchableOpacity>
+            </AnimatedPressable>
           </View>
         </ScrollView>
       </Animated.View>
@@ -465,7 +688,7 @@ const HomeScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -501,12 +724,41 @@ const styles = StyleSheet.create({
   headerLeft: {
     flex: 1,
   },
+  locationPill: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: isDark ? 0.4 : 0.1,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  locationPillText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  locationPillCoords: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.textMute,
+  },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 24,
+    borderRadius: 999,
+    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   statusDot: {
@@ -518,9 +770,9 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 1.2,
   },
   notificationBtn: {
     width: 48,
@@ -629,13 +881,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
   },
   vehicleIconWrap: {
     width: 76,
     height: 76,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -732,20 +984,34 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 10,
   },
   actionBtn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 16,
-    borderRadius: 20,
-    marginHorizontal: 4,
+    paddingVertical: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  actionBtnVolt: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  actionBtnInfo: {
+    backgroundColor: colors.infoSoft,
+    borderColor: 'rgba(56, 189, 248, 0.34)',
+  },
+  actionBtnSuccess: {
+    backgroundColor: colors.successSoft,
+    borderColor: 'rgba(16, 185, 129, 0.34)',
   },
   actionText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
     color: colors.text,
     marginTop: 8,
+    letterSpacing: 0.4,
   },
-});
+});;
 
 export default HomeScreen;

@@ -6,15 +6,16 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
-  SafeAreaView,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
 import {Star, User, Clock, CheckCircle} from 'lucide-react-native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {safeErrorMessage} from '../utils/safeErrorMessage';
+import {showFluxAlert} from '../context/AlertContext';
 
 interface Bid {
   id: number;
@@ -36,6 +37,8 @@ interface Bid {
 }
 
 const BidSelectionScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const route = useRoute();
   const navigation = useNavigation<any>();
   const bookingId = Number((route.params as any)?.bookingId);
@@ -70,51 +73,71 @@ const BidSelectionScreen = () => {
 
   const handleAcceptBid = async (bidId: number) => {
     if (!Number.isFinite(bidId) || bidId <= 0) {
-      Alert.alert('Error', 'Invalid bid selected. Please refresh bids.');
+      showFluxAlert({
+        title: 'Invalid Bid',
+        message: 'Invalid bid selected. Please wait for bids to refresh.',
+        variant: 'warning',
+      });
       return;
     }
 
-    Alert.alert('Accept Bid', 'Are you sure you want to accept this bid?', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Accept',
-        onPress: async () => {
-          try {
-            setAccepting(true);
-            const response = await api.post(`/bids/${bidId}/accept`);
-            const booking = response.data;
-            const acceptedBookingId = Number(booking?.id);
+    showFluxAlert({
+      title: 'Accept Bid?',
+      message: 'Confirm this captain offer to lock in your ride.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Accept Offer',
+          onPress: async () => {
+            try {
+              setAccepting(true);
+              const response = await api.post(`/bids/${bidId}/accept`);
+              const booking = response.data;
+              const acceptedBookingId = Number(booking?.id);
 
-            Alert.alert('Success', 'Bid accepted! Rider is on the way.', [
-              {
-                text: 'OK',
-                onPress: () => {
-                  if (
-                    !Number.isFinite(acceptedBookingId) ||
-                    acceptedBookingId <= 0
-                  ) {
-                    Alert.alert(
-                      'Error',
-                      'Bid accepted but booking details are incomplete.',
-                    );
-                    (navigation as any).replace('Home');
-                    return;
-                  }
+              showFluxAlert({
+                title: 'Bid Accepted!',
+                message: 'Your captain is heading to pickup now.',
+                variant: 'success',
+                buttons: [
+                  {
+                    text: 'Track Ride',
+                    onPress: () => {
+                      if (
+                        !Number.isFinite(acceptedBookingId) ||
+                        acceptedBookingId <= 0
+                      ) {
+                        showFluxAlert({
+                          title: 'Booking Incomplete',
+                          message:
+                            'Bid accepted but booking details are incomplete.',
+                          variant: 'error',
+                        });
+                        (navigation as any).replace('Home');
+                        return;
+                      }
 
-                  navigation.navigate('UserTracking', {
-                    rideId: String(acceptedBookingId),
-                  });
-                },
-              },
-            ]);
-          } catch (error: any) {
-            Alert.alert('Error', safeErrorMessage(error, 'Failed to accept bid'));
-          } finally {
-            setAccepting(false);
-          }
+                      navigation.navigate('UserTracking', {
+                        rideId: String(acceptedBookingId),
+                      });
+                    },
+                  },
+                ],
+              });
+            } catch (error: any) {
+              showFluxAlert({
+                title: 'Unable to Accept',
+                message: safeErrorMessage(error, 'Failed to accept bid'),
+                variant: 'error',
+              });
+            } finally {
+              setAccepting(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const renderBid = ({item}: {item: Bid}) => (
@@ -151,7 +174,7 @@ const BidSelectionScreen = () => {
         style={styles.acceptButton}
         onPress={() => handleAcceptBid(item.id)}
         disabled={accepting}>
-        <CheckCircle size={20} color={colors.text} />
+        <CheckCircle size={20} color={colors.onAccent} />
         <Text style={styles.acceptButtonText}>Accept Bid</Text>
       </TouchableOpacity>
     </View>
@@ -183,11 +206,12 @@ const BidSelectionScreen = () => {
   }
 
   const handleCancelBooking = () => {
-    Alert.alert(
-      'Cancel Booking',
-      'Are you sure you want to cancel this booking?',
-      [
-        {text: 'No', style: 'cancel'},
+    showFluxAlert({
+      title: 'Cancel Booking?',
+      message: 'Are you sure you want to cancel this ride request?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Waiting', style: 'cancel'},
         {
           text: 'Yes, Cancel',
           style: 'destructive',
@@ -196,19 +220,28 @@ const BidSelectionScreen = () => {
               await api.post(`/bookings/${bookingId}/cancel`, null, {
                 params: {reason: 'User cancelled', byUser: true},
               });
-              Alert.alert('Booking Cancelled', 'Your booking has been cancelled.', [
-                {
-                  text: 'OK',
-                  onPress: () => (navigation as any).replace('Home'),
-                },
-              ]);
-            } catch (error) {
-              Alert.alert('Error', 'Failed to cancel. Please try again.');
+              showFluxAlert({
+                title: 'Booking Cancelled',
+                message: 'Your booking has been cancelled.',
+                variant: 'info',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message: 'Failed to cancel. Please try again.',
+                variant: 'error',
+              });
             }
           },
         },
       ],
-    );
+    });
   };
 
   if (bids.length === 0) {
@@ -252,7 +285,7 @@ const BidSelectionScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -397,7 +430,7 @@ const styles = StyleSheet.create({
   acceptButtonText: {
     fontSize: 16,
     fontWeight: '900',
-    color: colors.text,
+    color: colors.onAccent,
   },
   cancelBookingButton: {
     marginTop: 24,
@@ -414,6 +447,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     textAlign: 'center',
   },
-});
+});;
 
 export default BidSelectionScreen;

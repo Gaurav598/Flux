@@ -5,12 +5,20 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Platform,
 } from 'react-native';
-import {X, Bell, CheckCircle, AlertCircle} from 'lucide-react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {
+  X,
+  Bell,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+} from 'lucide-react-native';
 import {useNotification} from '../context/NotificationContext';
-import {colors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from './CardGradient';
+
+const AUTO_DISMISS_MS = 4500;
 
 const NotificationItem: React.FC<{
   id: string;
@@ -19,124 +27,235 @@ const NotificationItem: React.FC<{
   type?: 'info' | 'success' | 'warning' | 'error';
   onPress?: () => void;
 }> = ({id, title, body, type = 'info', onPress}) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles((c, dark) =>
+    StyleSheet.create({
+    container: {
+      overflow: 'hidden',
+      borderRadius: 20,
+      borderWidth: 1,
+      backgroundColor: c.surface,
+      shadowOffset: {width: 0, height: 10},
+      shadowOpacity: dark ? 0.35 : 0.14,
+      shadowRadius: 18,
+      elevation: 14,
+      marginBottom: 10,
+    },
+    tapArea: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+    },
+    iconBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    content: {
+      flex: 1,
+    },
+    title: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: c.text,
+      letterSpacing: -0.1,
+      marginBottom: 2,
+    },
+    body: {
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: c.textSub,
+      lineHeight: 17,
+    },
+    closeButton: {
+      width: 28,
+      height: 28,
+      borderRadius: 10,
+      backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 8,
+    },
+    progressTrack: {
+      height: 2.5,
+      width: '100%',
+      backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)',
+    },
+    progressFill: {
+      height: '100%',
+    },
+  }),
+  );
   const {hideNotification} = useNotification();
-  const translateY = useRef(new Animated.Value(-150)).current;
+  const translateY = useRef(new Animated.Value(-110)).current;
+  const scale = useRef(new Animated.Value(0.92)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const progress = useRef(new Animated.Value(1)).current;
+  const dismissedRef = useRef(false);
+
+  const dismiss = () => {
+    if (dismissedRef.current) {
+      return;
+    }
+    dismissedRef.current = true;
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: -110,
+        duration: 240,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scale, {
+        toValue: 0.94,
+        duration: 240,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start(() => hideNotification(id));
+  };
 
   useEffect(() => {
     Animated.parallel([
       Animated.spring(translateY, {
         toValue: 0,
         useNativeDriver: true,
-        friction: 8,
+        damping: 16,
+        stiffness: 180,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        useNativeDriver: true,
+        damping: 16,
+        stiffness: 180,
       }),
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 300,
+        duration: 240,
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Auto hide animation
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: -150,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start(() => hideNotification(id));
-    }, 4500);
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: AUTO_DISMISS_MS,
+      useNativeDriver: false,
+    }).start();
 
+    const timer = setTimeout(dismiss, AUTO_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, [id, hideNotification, translateY, opacity]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
-  const getIcon = () => {
+  const palette = (() => {
     switch (type) {
       case 'success':
-        return <CheckCircle size={24} color={colors.success} />;
+        return {
+          accent: colors.success,
+          soft: colors.successSoft,
+          icon: <CheckCircle2 size={20} color={colors.success} strokeWidth={2.4} />,
+        };
       case 'error':
-        return <AlertCircle size={24} color={colors.danger} />;
+        return {
+          accent: colors.danger,
+          soft: colors.dangerSoft,
+          icon: <XCircle size={20} color={colors.danger} strokeWidth={2.4} />,
+        };
       case 'warning':
-        return <AlertCircle size={24} color={colors.warning} />;
+        return {
+          accent: colors.warning,
+          soft: colors.warningSoft,
+          icon: <AlertTriangle size={20} color={colors.warning} strokeWidth={2.4} />,
+        };
       default:
-        return <Bell size={24} color={colors.info} />;
+        return {
+          accent: colors.accent,
+          soft: colors.accentSoft,
+          icon: <Bell size={20} color={colors.accent} strokeWidth={2.4} />,
+        };
     }
-  };
+  })();
 
-  const getBgColor = () => {
-    return colors.surfaceAlt;
-  };
-
-  const getBorderColor = () => {
-    switch (type) {
-      case 'success':
-        return colors.success;
-      case 'error':
-        return colors.danger;
-      case 'warning':
-        return colors.warning;
-      default:
-        return colors.info;
-    }
-  };
+  const progressWidth = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
 
   return (
     <Animated.View
       style={[
         styles.container,
         {
-          backgroundColor: colors.bg,
-          borderColor: getBorderColor(),
-          transform: [{translateY}],
+          borderColor: `${palette.accent}55`,
+          shadowColor: palette.accent,
+          transform: [{translateY}, {scale}],
           opacity,
         },
       ]}>
-      <View style={StyleSheet.absoluteFill}>
-         <CardGradient radius={16} />
-      </View>
+      <CardGradient
+        radius={20}
+        from={isDark ? '#1B2030' : '#FFFFFF'}
+        to={isDark ? '#0D1018' : '#F8FAFC'}
+        glow={palette.accent}
+        borderOpacity={isDark ? 0.45 : 0.35}
+      />
       <TouchableOpacity
         style={styles.tapArea}
         activeOpacity={0.85}
         onPress={() => {
-          if (onPress) {
-            onPress();
-          }
-          hideNotification(id);
+          onPress?.();
+          dismiss();
         }}>
-      <View style={styles.iconContainer}>{getIcon()}</View>
-      <View style={styles.content}>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
-        <Text style={styles.body} numberOfLines={2}>
-          {body}
-        </Text>
+        <View style={[styles.iconBadge, {backgroundColor: palette.soft}]}>
+          {palette.icon}
+        </View>
+        <View style={styles.content}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          {!!body && (
+            <Text style={styles.body} numberOfLines={2}>
+              {body}
+            </Text>
+          )}
+        </View>
+        <TouchableOpacity
+          style={styles.closeButton}
+          hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+          onPress={dismiss}>
+          <X size={16} color={colors.textMute} />
+        </TouchableOpacity>
+      </TouchableOpacity>
+      <View style={styles.progressTrack}>
+        <Animated.View
+          style={[
+            styles.progressFill,
+            {backgroundColor: palette.accent, width: progressWidth},
+          ]}
+        />
       </View>
-      <TouchableOpacity
-        style={styles.closeButton}
-        onPress={() => hideNotification(id)}>
-        <X size={18} color={colors.textMute} />
-      </TouchableOpacity>
-      </TouchableOpacity>
     </Animated.View>
   );
 };
 
 export const PopupNotifications: React.FC = () => {
   const {notifications} = useNotification();
+  const insets = useSafeAreaInsets();
 
   if (notifications.length === 0) {
     return null;
   }
 
   return (
-    <View style={styles.wrapper} pointerEvents="box-none">
+    <View
+      style={[styles.wrapper, {paddingTop: Math.max(insets.top + 8, 20)}]}
+      pointerEvents="box-none">
       {notifications.map(notification => (
         <NotificationItem
           key={notification.id}
@@ -158,47 +277,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 9999,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
-    paddingHorizontal: 16,
-  },
-  container: {
-    padding: 0,
-    overflow: 'hidden',
-    borderRadius: 16,
-    borderWidth: 1,
-    shadowColor: colors.accent,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.8,
-    shadowRadius: 16,
-    elevation: 10,
-    marginBottom: 10,
-  },
-  tapArea: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-  },
-  iconContainer: {
-    marginRight: 12,
-  },
-  content: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 2,
-  },
-  body: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSub,
-    lineHeight: 18,
-  },
-  closeButton: {
-    padding: 4,
-    marginLeft: 8,
+    paddingHorizontal: 14,
   },
 });
 

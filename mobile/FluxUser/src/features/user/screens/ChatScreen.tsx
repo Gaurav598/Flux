@@ -7,14 +7,14 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import {ArrowLeft, Send, Phone, User} from 'lucide-react-native';
 import api from '../../../config/api';
-import {colors} from '../../../theme';
+import {ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 
 type ChatMessage = {
   id: string;
@@ -24,6 +24,7 @@ type ChatMessage = {
 };
 
 const ChatScreen = () => {
+  const {colors, isDark} = useTheme();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const {riderName, rideId} = route.params || {
@@ -103,7 +104,7 @@ const ChatScreen = () => {
         className="px-6 py-4 flex-row items-center justify-between border-b"
         style={{borderColor: colors.border, backgroundColor: colors.surface}}>
         <View className="flex-row items-center">
-          <TouchableOpacity onPress={() => navigation.goBack()} className="mr-4">
+          <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} className="mr-4">
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
           <View className="relative">

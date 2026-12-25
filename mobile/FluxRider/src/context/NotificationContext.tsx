@@ -1,4 +1,11 @@
-import React, {createContext, useContext, useState, useCallback, useRef} from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useRef,
+} from 'react';
+import {NotificationDeduper} from '../utils/notificationDeduper';
 
 export interface Notification {
   id: string;
@@ -22,8 +29,8 @@ const NotificationContext = createContext<NotificationContextType | undefined>(
 export const NotificationProvider: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => {
-  const seenIds = useRef<Set<string>>(new Set());
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const deduper = useRef(new NotificationDeduper()).current;
 
   const hideNotification = useCallback((id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
@@ -31,24 +38,20 @@ export const NotificationProvider: React.FC<{children: React.ReactNode}> = ({
 
   const showNotification = useCallback(
     (notification: Notification | Omit<Notification, 'id'>) => {
-      const id = 'id' in notification && notification.id ? notification.id : Math.random().toString(36).substring(7);
-      
-      if (seenIds.current.has(id)) {
-        return; // Ignore if we've already shown this
+      const id =
+        'id' in notification && notification.id
+          ? String(notification.id)
+          : `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      if (!deduper.accept(id)) {
+        return;
       }
-      seenIds.current.add(id);
 
       setNotifications(prev => {
-        // Auto hide after 5 seconds for new notifications
-        setTimeout(() => {
-          hideNotification(id);
-        }, 5000);
-        
         const newNotification = {...notification, id};
-        return [...prev, newNotification];
+        return [...prev.slice(-2), newNotification];
       });
     },
-    [hideNotification],
+    [deduper],
   );
 
   return (

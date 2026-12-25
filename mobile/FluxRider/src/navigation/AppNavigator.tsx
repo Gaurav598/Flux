@@ -1,6 +1,8 @@
 import React, {useEffect} from 'react';
 import {View, Text, StyleSheet, Platform} from 'react-native';
 import {
+  DarkTheme,
+  DefaultTheme,
   NavigationContainer,
   createNavigationContainerRef,
 } from '@react-navigation/native';
@@ -9,7 +11,7 @@ import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {useSelector} from 'react-redux';
 import {RootState} from '../store';
 import {Home, ListOrdered, Wallet, User} from 'lucide-react-native';
-import {colors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 
 import {
   NotificationProvider,
@@ -44,6 +46,10 @@ const handleRiderNotificationOpen = async (remoteMessage: any) => {
   }
 
   if (bookingId) {
+    if (type === 'BOOKING_CANCELLED' || type === 'BID_REJECTED') {
+      navigationRef.resetRoot({index: 0, routes: [{name: 'Home'}]});
+      return;
+    }
     if (type === 'NEW_BOOKING') {
       navigationRef.resetRoot({index: 0, routes: [{name: 'AvailableBookings'}]});
       return;
@@ -67,22 +73,76 @@ const TabIcon = ({
   icon: any;
   focused: boolean;
   label: string;
-}) => (
-  <View style={styles.tabIconContainer}>
-    <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
-      <Icon
-        size={22}
-        color={focused ? colors.text : colors.textMute}
-        strokeWidth={focused ? 2.5 : 2}
-      />
+}) => {
+  const {colors} = useTheme();
+  const styles = useThemedStyles(c =>
+    StyleSheet.create({
+    tabIconContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconWrapper: {
+      width: 46,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 14,
+      marginBottom: 4,
+    },
+    iconWrapperActive: {
+      backgroundColor: c.accent,
+      shadowColor: c.accent,
+      shadowOffset: {width: 0, height: 4},
+      shadowOpacity: 0.4,
+      shadowRadius: 10,
+      elevation: 6,
+    },
+    tabLabel: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: c.textMute,
+      letterSpacing: 0.4,
+    },
+    tabLabelActive: {
+      color: c.accentText,
+      fontWeight: '900',
+    },
+  }),
+  );
+  return (
+    <View style={styles.tabIconContainer}>
+      <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
+        <Icon
+          size={20}
+          color={focused ? colors.onAccent : colors.textMute}
+          strokeWidth={focused ? 2.6 : 2}
+        />
+      </View>
+      <Text style={[styles.tabLabel, focused && styles.tabLabelActive]}>
+        {label}
+      </Text>
     </View>
-    <Text style={[styles.tabLabel, focused && styles.tabLabelActive]}>
-      {label}
-    </Text>
-  </View>
-);
+  );
+};
 
 const HomeTabs = () => {
+  const styles = useThemedStyles((c, isDark) =>
+    StyleSheet.create({
+    tabBar: {
+      backgroundColor: isDark ? 'rgba(16, 18, 26, 0.98)' : 'rgba(255, 255, 255, 0.98)',
+      borderTopWidth: 1,
+      borderTopColor: isDark ? c.borderStrong : c.border,
+      height: Platform.OS === 'ios' ? 88 : 74,
+      paddingTop: 10,
+      paddingBottom: Platform.OS === 'ios' ? 28 : 12,
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: -8},
+      shadowOpacity: isDark ? 0.55 : 0.08,
+      shadowRadius: 16,
+      elevation: 24,
+    },
+  }),
+  );
   return (
     <Tab.Navigator
       screenOptions={{
@@ -227,54 +287,26 @@ const NavigationContent = () => {
 };
 
 const AppNavigator = () => {
+  const {colors, isDark} = useTheme();
+  const baseTheme = isDark ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...baseTheme,
+    colors: {
+      ...baseTheme.colors,
+      background: colors.bg,
+      card: colors.surface,
+      text: colors.text,
+      border: colors.border,
+      primary: colors.accent,
+    },
+  };
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <NotificationProvider>
         <NavigationContent />
       </NotificationProvider>
     </NavigationContainer>
   );
 };
-
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    height: Platform.OS === 'ios' ? 88 : 70,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 10,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: -4},
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 20,
-  },
-  tabIconContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconWrapper: {
-    width: 44,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-    marginBottom: 4,
-  },
-  iconWrapperActive: {
-    backgroundColor: colors.accentSoft,
-  },
-  tabLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMute,
-    letterSpacing: 0.3,
-  },
-  tabLabelActive: {
-    color: colors.text,
-    fontWeight: '800',
-  },
-});
 
 export default AppNavigator;

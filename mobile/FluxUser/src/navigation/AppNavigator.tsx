@@ -1,9 +1,12 @@
 import React, {useEffect} from 'react';
 import {useSelector} from 'react-redux';
 import {
+  DarkTheme,
+  DefaultTheme,
   NavigationContainer,
   createNavigationContainerRef,
 } from '@react-navigation/native';
+import {useTheme} from '../context/ThemeContext';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {RootState} from '../store';
 import {
@@ -63,6 +66,14 @@ const routeUserByBooking = async (bookingId: string) => {
         index: 0,
         routes: [{name: 'RatingScreen', params: {bookingId: Number(bookingId)}}],
       });
+      return;
+    }
+    if (
+      status === 'CANCELLED_BY_USER' ||
+      status === 'CANCELLED_BY_RIDER' ||
+      status === 'NO_RIDERS_AVAILABLE'
+    ) {
+      navigationRef.resetRoot({index: 0, routes: [{name: 'UserHome'}]});
       return;
     }
     if (status === 'ACCEPTED' || status === 'RIDER_EN_ROUTE') {
@@ -199,8 +210,21 @@ const NavigationContent = () => {
 };
 
 const AppNavigator = () => {
+  const {colors, isDark} = useTheme();
+  const baseTheme = isDark ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...baseTheme,
+    colors: {
+      ...baseTheme.colors,
+      background: colors.bg,
+      card: colors.surface,
+      text: colors.text,
+      border: colors.border,
+      primary: colors.accent,
+    },
+  };
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <NotificationProvider>
         <NavigationContent />
       </NotificationProvider>

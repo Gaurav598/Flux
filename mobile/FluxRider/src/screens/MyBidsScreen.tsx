@@ -5,13 +5,14 @@ import {
   TouchableOpacity,
   FlatList,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
-  Alert,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   Clock,
   ChevronRight,
@@ -26,16 +27,22 @@ import {
 } from 'lucide-react-native';
 
 const MyBidsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [bids, setBids] = useState([]);
   const [loading, setLoading] = useState(false);
   const [activeBookingId, setActiveBookingId] = useState<string | null>(null);
+  const [tripHistory, setTripHistory] = useState<any[]>([]);
+  const [expandedTripId, setExpandedTripId] = useState<number | null>(null);
+  const [timelines, setTimelines] = useState<Record<number, any[]>>({});
 
   const fetchMyBids = async () => {
     setLoading(true);
     try {
-      const [bidsResponse, activeResponse] = await Promise.allSettled([
+      const [bidsResponse, activeResponse, historyResponse] = await Promise.allSettled([
         api.get('/rider/my-bids'),
         api.get('/bookings/rider/active'),
+        api.get('/bookings/rider/history', {params: {page: 0, size: 20}}),
       ]);
 
       if (bidsResponse.status === 'fulfilled') {
@@ -50,6 +57,9 @@ const MyBidsScreen = ({navigation}: any) => {
       } else {
         setActiveBookingId(null);
       }
+      if (historyResponse.status === 'fulfilled') {
+        setTripHistory(historyResponse.value.data?.content || []);
+      }
     } catch (error) {
       console.log('Error fetching bids:', error);
     } finally {
@@ -60,6 +70,14 @@ const MyBidsScreen = ({navigation}: any) => {
   useEffect(() => {
     fetchMyBids();
   }, []);
+
+  const toggleTripTimeline = async (bookingId: number) => {
+    setExpandedTripId(current => (current === bookingId ? null : bookingId));
+    if (!timelines[bookingId]) {
+      const response = await api.get(`/bookings/${bookingId}/timeline`);
+      setTimelines(current => ({...current, [bookingId]: response.data || []}));
+    }
+  };
 
   const getServiceInfo = (type: string) => {
     switch (type?.toLowerCase()) {
@@ -112,10 +130,12 @@ const MyBidsScreen = ({navigation}: any) => {
           if (isActiveAccepted) {
             navigation.navigate('RideTracking', {bookingId: item.booking.id});
           } else if (item.status === 'ACCEPTED') {
-            Alert.alert(
-              'Active ride in progress',
-              'Complete your current active ride before opening another accepted offer.',
-            );
+            showFluxAlert({
+              title: 'Active Ride in Progress',
+              message:
+                'Complete your current active ride before opening another accepted offer.',
+              variant: 'warning',
+            });
           }
         }}>
         <CardGradient radius={28} />
@@ -187,7 +207,7 @@ const MyBidsScreen = ({navigation}: any) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           style={styles.backBtn}>
           <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
         </TouchableOpacity>
@@ -225,13 +245,55 @@ const MyBidsScreen = ({navigation}: any) => {
             </TouchableOpacity>
           </View>
         }
+        ListFooterComponent={
+          <View style={{marginTop: 24}}>
+            <Text style={{fontSize: 20, fontWeight: '900', color: colors.text, marginBottom: 14}}>
+              Trip history
+            </Text>
+            {tripHistory.length === 0 ? (
+              <Text style={{color: colors.textMute, fontWeight: '700'}}>No assigned trips yet.</Text>
+            ) : (
+              tripHistory.map((trip: any) => (
+                <TouchableOpacity
+                  key={trip.id}
+                  onPress={() => void toggleTripTimeline(trip.id)}
+                  style={{backgroundColor: colors.surfaceAlt, borderColor: colors.border, borderWidth: 1, borderRadius: 20, padding: 16, marginBottom: 12}}>
+                  <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+                    <Text style={{color: colors.text, fontWeight: '900'}}>Booking #{trip.id}</Text>
+                    <Text style={{color: trip.status === 'COMPLETED' ? colors.success : colors.danger, fontWeight: '900', fontSize: 11}}>
+                      {trip.status}
+                    </Text>
+                  </View>
+                  <Text style={{color: colors.textSub, marginTop: 6}} numberOfLines={1}>
+                    {trip.pickupAddress} → {trip.dropAddress}
+                  </Text>
+                  <Text style={{color: colors.accent, fontWeight: '900', marginTop: 6}}>
+                    ₹{trip.riderEarning ?? trip.finalFare ?? trip.estimatedFare ?? 0}
+                  </Text>
+                  {trip.cancellationReason && (
+                    <Text style={{color: colors.danger, marginTop: 6}}>Cancellation: {trip.cancellationReason}</Text>
+                  )}
+                  {expandedTripId === trip.id && (
+                    <View style={{borderTopColor: colors.border, borderTopWidth: 1, marginTop: 12, paddingTop: 10}}>
+                      {(timelines[trip.id] || []).map((event: any) => (
+                        <Text key={`${event.type}-${event.occurredAt}`} style={{color: colors.textSub, marginBottom: 6}}>
+                          • {event.label} · {new Date(event.occurredAt).toLocaleString()}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        }
         contentContainerStyle={styles.listContent}
       />
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -429,6 +491,6 @@ const styles = StyleSheet.create({
   itemRight: {
     alignItems: 'flex-end',
   },
-});
+});;
 
 export default MyBidsScreen;

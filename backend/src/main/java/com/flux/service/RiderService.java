@@ -26,6 +26,8 @@ public class RiderService {
     private final RiderRepository riderRepository;
     private final UserService userService;
     private final BookingRepository bookingRepository;
+    private final RealtimeEventService realtimeEventService;
+    private final WalletService walletService;
 
     /**
      * Get existing rider profile or create a basic one for a user.
@@ -40,8 +42,7 @@ public class RiderService {
             User user = userService.getUserById(userId);
             Rider rider = Rider.builder()
                     .user(user)
-                    .status(RiderStatus.ACTIVE) // Default to active for now
-                    .vehicleType("Auto") // Default vehicle type
+                    .status(RiderStatus.PENDING)
                     .averageRating(5.0)
                     .totalRides(0)
                     .totalRatings(0)
@@ -49,7 +50,7 @@ public class RiderService {
                     .acceptanceRate(100.0)
                     .build();
             Rider savedRider = riderRepository.save(rider);
-            log.info("Auto-created rider profile for user: {}", userId);
+            log.info("Created pending rider profile for user: {}", userId);
             return savedRider;
         }
     }
@@ -81,6 +82,29 @@ public class RiderService {
     public Rider getRiderById(Long riderId) {
         return riderRepository.findById(riderId)
                 .orElseThrow(() -> new RuntimeException("Rider not found"));
+    }
+
+    @Transactional
+    public Rider getRiderByIdWithLock(Long riderId) {
+        return riderRepository.findByIdWithLock(riderId)
+                .orElseThrow(() -> new RuntimeException("Rider not found"));
+    }
+
+    public void requireEligibleForTrips(Rider rider) {
+        if (rider.getStatus() != RiderStatus.APPROVED
+                && rider.getStatus() != RiderStatus.AVAILABLE
+                && rider.getStatus() != RiderStatus.ACTIVE
+                && rider.getStatus() != RiderStatus.OFFLINE) {
+            throw new IllegalStateException("Your captain account must be approved by an admin before going online.");
+        }
+        if (!Boolean.TRUE.equals(rider.getSubscriptionActive())
+                || rider.getSubscriptionEndDate() == null
+                || !rider.getSubscriptionEndDate().isAfter(LocalDateTime.now())) {
+            throw new IllegalStateException("An active captain subscription is required before going online.");
+        }
+        if (rider.getVehicleType() == null || rider.getVehicleType().isBlank()) {
+            throw new IllegalStateException("Please add your vehicle details in Profile before going online.");
+        }
     }
 
     public Rider getRiderByUserId(Long userId) {
@@ -140,6 +164,7 @@ public class RiderService {
         Rider rider = getRiderById(riderId);
         rider.setStatus(RiderStatus.APPROVED);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider approved: {}", riderId);
         return savedRider;
     }
@@ -150,6 +175,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.BANNED);
         rider.setRejectionReason(reason);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider rejected: {} with reason: {}", riderId, reason);
         return savedRider;
     }
@@ -162,6 +188,7 @@ public class RiderService {
         rider.setSubscriptionActive(true);
         rider.setStatus(RiderStatus.ACTIVE);
         Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Subscription activated for rider: {}", riderId);
         return savedRider;
     }
@@ -171,24 +198,54 @@ public class RiderService {
         Rider rider = getRiderById(riderId);
         rider.setSubscriptionActive(false);
         rider.setStatus(RiderStatus.INACTIVE);
-        riderRepository.save(rider);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Subscription deactivated for rider: {}", riderId);
     }
 
     @Transactional
     public void updateRiderLocation(Long riderId, Double latitude, Double longitude) {
         Rider rider = getRiderById(riderId);
+        if (latitude == null || latitude < -90 || latitude > 90
+                || longitude == null || longitude < -180 || longitude > 180) {
+            throw new IllegalArgumentException("Invalid location coordinates");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (rider.getLastLocationUpdate() != null
+                && rider.getLastLocationUpdate().plusSeconds(2).isAfter(now)) {
+            throw new IllegalStateException("Location updates are limited to one every 2 seconds");
+        }
         rider.setCurrentLatitude(latitude);
         rider.setCurrentLongitude(longitude);
-        rider.setLastLocationUpdate(LocalDateTime.now());
+        rider.setLastLocationUpdate(now);
         riderRepository.save(rider);
+        bookingRepository.findFirstByRiderIdAndStatusInOrderByUpdatedAtDesc(
+                        riderId,
+                        List.of(BookingStatus.ACCEPTED, BookingStatus.RIDER_EN_ROUTE,
+                                BookingStatus.RIDER_ARRIVED, BookingStatus.IN_PROGRESS))
+                .ifPresent(booking -> realtimeEventService.publishLocationAfterCommit(booking, rider));
+    }
+
+    @Transactional
+    public void updateOwnAvailability(Long riderId, RiderStatus status) {
+        if (status != RiderStatus.AVAILABLE && status != RiderStatus.OFFLINE) {
+            throw new IllegalArgumentException("Riders may only select AVAILABLE or OFFLINE");
+        }
+        Rider rider = getRiderById(riderId);
+        if (status == RiderStatus.AVAILABLE) {
+            requireEligibleForTrips(rider);
+        }
+        rider.setStatus(status);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
     }
 
     @Transactional
     public void updateRiderStatus(Long riderId, RiderStatus status) {
         Rider rider = getRiderById(riderId);
         rider.setStatus(status);
-        riderRepository.save(rider);
+        Rider savedRider = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(savedRider);
         log.info("Rider {} status updated to: {}", riderId, status);
     }
 
@@ -235,32 +292,42 @@ public class RiderService {
         LocalDateTime startOfMonth = LocalDate.now().minusMonths(1).atStartOfDay();
 
         double earningsToday = completedBookings.stream()
-                .filter(b -> b.getUpdatedAt().isAfter(startOfDay))
-                .mapToDouble(b -> b.getRiderEarning() != null ? b.getRiderEarning() : (b.getFinalFare() != null ? b.getFinalFare() * 0.96 : 0.0))
+                .filter(b -> completedAt(b).isAfter(startOfDay))
+                .mapToDouble(this::riderEarning)
                 .sum();
 
         double earningsWeek = completedBookings.stream()
-                .filter(b -> b.getUpdatedAt().isAfter(startOfWeek))
-                .mapToDouble(b -> b.getRiderEarning() != null ? b.getRiderEarning() : (b.getFinalFare() != null ? b.getFinalFare() * 0.96 : 0.0))
+                .filter(b -> completedAt(b).isAfter(startOfWeek))
+                .mapToDouble(this::riderEarning)
                 .sum();
 
         double earningsMonth = completedBookings.stream()
-                .filter(b -> b.getUpdatedAt().isAfter(startOfMonth))
-                .mapToDouble(b -> b.getRiderEarning() != null ? b.getRiderEarning() : (b.getFinalFare() != null ? b.getFinalFare() * 0.96 : 0.0))
+                .filter(b -> completedAt(b).isAfter(startOfMonth))
+                .mapToDouble(this::riderEarning)
                 .sum();
 
+        Map<String, Object> walletSummary = walletService.getWalletSummary(WalletService.OWNER_RIDER, riderId);
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalRides", rider.getTotalRides());
         stats.put("averageRating", rider.getAverageRating());
         stats.put("acceptanceRate", rider.getAcceptanceRate());
-        stats.put("earningsToday", earningsToday);
-        stats.put("earningsWeek", earningsWeek);
-        stats.put("earningsMonth", earningsMonth);
+        stats.put("earningsToday", WalletService.round2(earningsToday));
+        stats.put("earningsWeek", WalletService.round2(earningsWeek));
+        stats.put("earningsMonth", WalletService.round2(earningsMonth));
+        stats.put("walletBalance", walletSummary.get("availableBalance"));
+        stats.put("totalEarned", walletSummary.get("totalEarned"));
+        stats.put("totalWithdrawn", walletSummary.get("totalWithdrawn"));
+        stats.put("commissionRatePercent", walletSummary.get("commissionRatePercent"));
+        stats.put("riderSharePercent", walletSummary.get("riderSharePercent"));
         
         return stats;
     }
 
     public List<Map<String, Object>> getRiderTransactions(Long riderId) {
+        List<Map<String, Object>> walletTxs = walletService.getTransactions(WalletService.OWNER_RIDER, riderId);
+        if (!walletTxs.isEmpty()) {
+            return walletTxs;
+        }
         List<Booking> completedBookings = bookingRepository.findByRiderIdAndStatus(riderId, BookingStatus.COMPLETED);
         
         return completedBookings.stream()
@@ -269,7 +336,7 @@ public class RiderService {
                     transaction.put("id", booking.getId());
                     transaction.put("bookingId", booking.getId());
                     transaction.put("type", "credit");
-                    transaction.put("amount", booking.getRiderEarning() != null ? booking.getRiderEarning() : (booking.getFinalFare() != null ? booking.getFinalFare() * 0.96 : 0.0));
+                    transaction.put("amount", WalletService.round2(riderEarning(booking)));
                     transaction.put("title", "Ride Earning");
                     transaction.put("description", booking.getServiceType() + " - " + booking.getPickupAddress());
                     transaction.put("subtitle", "Booking #" + booking.getId());
@@ -279,6 +346,16 @@ public class RiderService {
                 .sorted((a, b) -> ((LocalDateTime) b.get("createdAt")).compareTo((LocalDateTime) a.get("createdAt")))
                 .limit(20)
                 .toList();
+    }
+
+    private double riderEarning(Booking booking) {
+        return booking.getRiderEarning() != null
+                ? booking.getRiderEarning()
+                : (booking.getFinalFare() != null ? booking.getFinalFare() : 0.0);
+    }
+
+    private LocalDateTime completedAt(Booking booking) {
+        return booking.getCompletedAt() != null ? booking.getCompletedAt() : booking.getUpdatedAt();
     }
 
     public List<Rider> getPendingRiders() {
@@ -301,6 +378,14 @@ public class RiderService {
         return riderRepository.countByStatus(status);
     }
 
+    public long getOnlineRiderCount() {
+        return riderRepository.countByStatusIn(List.of(RiderStatus.AVAILABLE, RiderStatus.ON_RIDE));
+    }
+
+    public long getStaleAvailableRiderCount() {
+        return riderRepository.countStaleByStatus(RiderStatus.AVAILABLE, LocalDateTime.now().minusSeconds(30));
+    }
+
     public List<Rider> getAllRidersWithFilters(RiderStatus status, String search, String location) {
         if (status != null) {
             return riderRepository.findByStatus(status);
@@ -314,6 +399,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.SUSPENDED);
         rider.setSuspensionReason(reason);
         Rider saved = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(saved);
         log.info("Rider {} suspended. Reason: {}", riderId, reason);
         return saved;
     }
@@ -324,6 +410,7 @@ public class RiderService {
         rider.setStatus(RiderStatus.ACTIVE);
         rider.setSuspensionReason(null);
         Rider saved = riderRepository.save(rider);
+        realtimeEventService.publishRiderStatusAfterCommit(saved);
         log.info("Rider {} activated", riderId);
         return saved;
     }

@@ -4,15 +4,13 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
-  SafeAreaView,
   StyleSheet,
   Modal,
   useWindowDimensions,
   TextInput,
-  Linking,
   Image,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
 import {logout} from '../store/slices/authSlice';
@@ -30,8 +28,13 @@ import {
 } from 'lucide-react-native';
 import {useNavigation} from '@react-navigation/native';
 import api from '../config/api';
-import {colors, getVehicleImage, normalizeVehicleId} from '../theme';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import ThemeSelector from '../components/ThemeSelector';
+import {AnimatedPressable} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
+import {openPrivacyPolicy, openSupportEmail} from '../utils/legalLinks';
 
 const RIDER_VEHICLE_TYPES = [
   {id: 'bike', label: 'Bike', desc: 'Two-wheeler rides'},
@@ -40,6 +43,8 @@ const RIDER_VEHICLE_TYPES = [
 ];
 
 const ProfileScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const navigation = useNavigation<any>();
   const {width} = useWindowDimensions();
@@ -76,13 +81,14 @@ const ProfileScreen = () => {
   }, [loadProfile]);
 
   const handleLogout = () => {
-    Alert.alert(
-      'Logout',
-      'Are you sure you want to logout from Captain account?',
-      [
+    showFluxAlert({
+      title: 'Sign Out Captain?',
+      message: 'Are you sure you want to sign out of your Flux Captain account?',
+      variant: 'confirm',
+      buttons: [
         {text: 'Cancel', style: 'cancel'},
         {
-          text: 'Logout',
+          text: 'Sign Out',
           style: 'destructive',
           onPress: async () => {
             await AsyncStorage.clear();
@@ -90,12 +96,16 @@ const ProfileScreen = () => {
           },
         },
       ],
-    );
+    });
   };
 
   const handleSaveProfile = async () => {
     if (!form.fullName.trim()) {
-      Alert.alert('Error', 'Name is required');
+      showFluxAlert({
+        title: 'Name Required',
+        message: 'Please enter your full name before saving.',
+        variant: 'warning',
+      });
       return;
     }
     setSaving(true);
@@ -108,12 +118,17 @@ const ProfileScreen = () => {
       });
       setEditVisible(false);
       await loadProfile();
-      Alert.alert('Success', 'Profile updated successfully');
+      showFluxAlert({
+        title: 'Profile Updated',
+        message: 'Your captain profile and vehicle details have been saved.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to update profile',
-      );
+      showFluxAlert({
+        title: 'Update Failed',
+        message: error.response?.data?.message || 'Failed to update profile',
+        variant: 'error',
+      });
     } finally {
       setSaving(false);
     }
@@ -128,25 +143,31 @@ const ProfileScreen = () => {
       icon: Bike,
       label: 'Vehicle & KYC Documents',
       color: colors.accent,
-      screen: 'Documents',
+      onPress: () => navigation.navigate('Documents'),
     },
     {
       icon: CreditCard,
       label: 'Earnings & Payouts',
       color: colors.success,
-      screen: 'Earnings',
+      onPress: () => navigation.navigate('Earnings'),
     },
     {
       icon: Bell,
       label: 'Notifications',
       color: colors.warning,
-      screen: 'Notifications',
+      onPress: () => navigation.navigate('Notifications'),
+    },
+    {
+      icon: ShieldCheck,
+      label: 'Privacy Policy',
+      color: colors.success,
+      onPress: openPrivacyPolicy,
     },
     {
       icon: HelpCircle,
       label: 'Help & Support',
       color: colors.info,
-      screen: null,
+      onPress: () => openSupportEmail('Flux Rider Support'),
     },
   ];
 
@@ -205,39 +226,36 @@ const ProfileScreen = () => {
         </View>
 
         <View style={styles.menuSection}>
+          <Text style={styles.sectionTitle}>Appearance</Text>
+          <View style={{marginBottom: 20}}>
+            <ThemeSelector />
+          </View>
+
           <Text style={styles.sectionTitle}>Account Settings</Text>
 
-          {menuItems.map((item, index) => (
-            <TouchableOpacity
-              key={index}
-              activeOpacity={0.7}
-              onPress={async () => {
-                if (item.screen) {
-                  navigation.navigate(item.screen);
-                  return;
-                }
-                const mail =
-                  'mailto:support@flux.app?subject=Flux Rider Support';
-                const canOpen = await Linking.canOpenURL(mail);
-                if (canOpen) {
-                  await Linking.openURL(mail);
-                } else {
-                  Alert.alert('Support', 'Email support@flux.app');
-                }
-              }}
+          {menuItems.map(item => (
+            <AnimatedPressable
+              key={item.label}
+              onPress={item.onPress}
+              accessibilityRole={item.label === 'Privacy Policy' ? 'link' : 'button'}
+              accessibilityLabel={item.label}
+              accessibilityHint={
+                item.label === 'Privacy Policy'
+                  ? 'Opens the published Flux privacy policy in your browser'
+                  : undefined
+              }
               style={styles.menuItem}>
               <CardGradient radius={18} />
               <View
-                style={[styles.menuIcon, {backgroundColor: `${item.color}15`}]}>
+                style={[styles.menuIcon, {backgroundColor: `${item.color}1C`}]}>
                 <item.icon size={20} color={item.color} strokeWidth={2.5} />
               </View>
               <Text style={styles.menuLabel}>{item.label}</Text>
               <ChevronRight size={18} color={colors.textMute} strokeWidth={3} />
-            </TouchableOpacity>
+            </AnimatedPressable>
           ))}
 
-          <TouchableOpacity
-            activeOpacity={0.7}
+          <AnimatedPressable
             onPress={handleLogout}
             style={styles.logoutBtn}>
             <View style={styles.logoutIcon}>
@@ -245,7 +263,7 @@ const ProfileScreen = () => {
             </View>
             <Text style={styles.logoutText}>Sign Out</Text>
             <ChevronRight size={18} color={colors.danger} strokeWidth={3} />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
       </ScrollView>
 
@@ -343,7 +361,7 @@ const ProfileScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {flex: 1},
   header: {
@@ -498,8 +516,8 @@ const styles = StyleSheet.create({
     height: 136,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
@@ -508,14 +526,14 @@ const styles = StyleSheet.create({
   },
   vehicleTypeHeroCardActive: {
     borderColor: 'rgba(255,255,255,0.42)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)',
   },
   vehicleTypeGlow: {
     position: 'absolute',
     width: 170,
     height: 170,
     borderRadius: 85,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
     left: -36,
     top: -26,
   },
@@ -561,6 +579,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnText: {fontWeight: '800', color: colors.onAccent},
-});
+});;
 
 export default ProfileScreen;

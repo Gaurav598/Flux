@@ -4,17 +4,18 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
-  SafeAreaView,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Animated,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useSelector} from 'react-redux';
 import {RootState} from '../store';
 import api from '../config/api';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   Star,
   MessageSquare,
@@ -23,16 +24,21 @@ import {
   CheckCircle2,
   Bike,
 } from 'lucide-react-native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {safeErrorMessage} from '../utils/safeErrorMessage';
 
 const RatingScreen = ({navigation, route}: any) => {
+  const {colors, isDark} = useTheme();
   const {bookingId} = route.params || {};
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [selectedReason, setSelectedReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const submitInFlight = useRef(false);
+  const {height, fontScale} = useWindowDimensions();
+  const needsScrolling = height < 820 || fontScale > 1.15;
   const {currentBooking} = useSelector((state: RootState) => state.booking);
 
   const complaintReasons = [
@@ -59,19 +65,29 @@ const RatingScreen = ({navigation, route}: any) => {
   }, [navigation]);
 
   const handleSubmitRating = async () => {
+    if (submitInFlight.current) {
+      return;
+    }
     if (rating === 0) {
-      Alert.alert('Error', 'Please select a rating');
+      showFluxAlert({
+        title: 'Rating Required',
+        message: 'Please tap a star to rate your trip before submitting.',
+        variant: 'warning',
+      });
       return;
     }
 
     if (rating < 5 && !selectedReason && !comment) {
-      Alert.alert(
-        'Feedback Required',
-        'Please select a reason or add a comment for ratings below 5 stars',
-      );
+      showFluxAlert({
+        title: 'Feedback Required',
+        message:
+          'Please select a reason or add a short note for ratings below 5 stars.',
+        variant: 'warning',
+      });
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     try {
       const finalBookingId = bookingId || currentBooking?.id;
@@ -90,8 +106,13 @@ const RatingScreen = ({navigation, route}: any) => {
       }
       setSubmitted(true);
     } catch (error: any) {
-      Alert.alert('Error', safeErrorMessage(error, 'Failed to submit rating'));
+      showFluxAlert({
+        title: 'Submission Failed',
+        message: safeErrorMessage(error, 'Failed to submit rating'),
+        variant: 'error',
+      });
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -139,11 +160,18 @@ const RatingScreen = ({navigation, route}: any) => {
 
   return (
     <SafeAreaView className="flex-1" style={{backgroundColor: colors.bg}}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
-      <View className="flex-1 justify-between px-6 pt-4 pb-6">
-        <View className="flex-1">
+      <KeyboardAvoidingView
+        className="flex-1"
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{flexGrow: 1}}
+        scrollEnabled={needsScrolling}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View className="px-6 pt-4 pb-10">
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             className="p-2.5 rounded-xl border self-start mb-10"
             style={{
               backgroundColor: colors.surfaceAlt,
@@ -152,7 +180,7 @@ const RatingScreen = ({navigation, route}: any) => {
             <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
           </TouchableOpacity>
 
-          <View className="items-center">
+          <View className="items-center mb-12">
             <View
               className="p-6 rounded-[40px] shadow-2xl mb-8"
               style={{backgroundColor: colors.accent}}>
@@ -169,7 +197,7 @@ const RatingScreen = ({navigation, route}: any) => {
           </View>
 
           <View
-            className="rounded-[40px] p-8 border mb-4"
+            className="rounded-[40px] p-8 border mb-8"
             style={{
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -289,7 +317,7 @@ const RatingScreen = ({navigation, route}: any) => {
             )}
           </TouchableOpacity>
         </View>
-      </View>
+      </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

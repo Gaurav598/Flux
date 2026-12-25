@@ -7,6 +7,7 @@ import com.flux.model.enums.RiderStatus;
 import com.flux.service.BiddingService;
 import com.flux.service.RiderService;
 import com.flux.service.UserService;
+import com.flux.service.WalletService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ public class RiderController {
     private final RiderService riderService;
     private final UserService userService;
     private final BiddingService biddingService;
+    private final WalletService walletService;
 
     @PostMapping("/apply")
     public ResponseEntity<?> applyAsRider(@RequestBody Rider riderData, HttpServletRequest request) {
@@ -100,22 +102,48 @@ public class RiderController {
         try {
             Long userId = (Long) request.getAttribute("userId");
             Rider rider = riderService.getOrCreateRiderForUser(userId);
-            riderService.updateRiderStatus(rider.getId(), status);
-            return ResponseEntity.ok("Status updated");
+            riderService.updateOwnAvailability(rider.getId(), status);
+            return ResponseEntity.ok(Map.of("message", "Status updated", "status", status.name()));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to update online status"
+            ));
         }
     }
 
+    public record NearbyRiderResponse(
+            Long id,
+            String vehicleType,
+            Double currentLatitude,
+            Double currentLongitude,
+            Double averageRating
+    ) {}
+
     @GetMapping("/nearby")
-    public ResponseEntity<?> getNearbyRiders(@RequestParam Double latitude, 
+    public ResponseEntity<?> getNearbyRiders(@RequestParam Double latitude,
                                              @RequestParam Double longitude,
                                              @RequestParam(defaultValue = "10.0") Double radius) {
         try {
-            List<Rider> riders = riderService.getNearbyAvailableRiders(latitude, longitude, radius);
+            if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Invalid location coordinates"));
+            }
+            double safeRadius = Math.max(0.5, Math.min(50.0, radius));
+            List<NearbyRiderResponse> riders = riderService
+                    .getNearbyAvailableRiders(latitude, longitude, safeRadius)
+                    .stream()
+                    .map(r -> new NearbyRiderResponse(
+                            r.getId(),
+                            r.getVehicleType(),
+                            r.getCurrentLatitude(),
+                            r.getCurrentLongitude(),
+                            r.getAverageRating()
+                    ))
+                    .toList();
             return ResponseEntity.ok(riders);
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Unable to load nearby riders"
+            ));
         }
     }
 
@@ -155,7 +183,50 @@ public class RiderController {
         }
     }
 
+    public record WithdrawRequest(Double amount, String payoutMethod, String payoutDestination) {}
+
+    @GetMapping("/wallet")
+    public ResponseEntity<?> getRiderWallet(HttpServletRequest request) {
+        try {
+            Long userId = (Long) request.getAttribute("userId");
+            Rider rider = riderService.getOrCreateRiderForUser(userId);
+            Map<String, Object> wallet = walletService.getWalletSummary(WalletService.OWNER_RIDER, rider.getId());
+            Map<String, Object> stats = riderService.getRiderStats(rider.getId());
+            wallet.put("earningsToday", stats.get("earningsToday"));
+            wallet.put("earningsWeek", stats.get("earningsWeek"));
+            wallet.put("earningsMonth", stats.get("earningsMonth"));
+            wallet.put("totalRides", stats.get("totalRides"));
+            wallet.put("averageRating", stats.get("averageRating"));
+            return ResponseEntity.ok(wallet);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to load wallet"
+            ));
+        }
+    }
+
+    @PostMapping("/wallet/withdraw")
+    public ResponseEntity<?> withdrawFromRiderWallet(@RequestBody WithdrawRequest body, HttpServletRequest request) {
+        try {
+            Long userId = (Long) request.getAttribute("userId");
+            Rider rider = riderService.getOrCreateRiderForUser(userId);
+            Map<String, Object> result = walletService.withdraw(
+                    WalletService.OWNER_RIDER,
+                    rider.getId(),
+                    body.amount(),
+                    body.payoutMethod(),
+                    body.payoutDestination()
+            );
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Withdrawal failed"
+            ));
+        }
+    }
+
     @GetMapping("/{riderId}/location")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> getRiderLocation(@PathVariable Long riderId) {
         try {
             Rider rider = riderService.getRiderById(riderId);

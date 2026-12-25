@@ -4,16 +4,17 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
-  Alert,
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   ArrowLeft,
   FileText,
@@ -27,7 +28,9 @@ import {
 } from 'lucide-react-native';
 
 const DocumentsScreen = () => {
-  const navigation = useNavigation();
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const navigation = useNavigation<any>();
   const [loading, setLoading] = useState(true);
   const [docs, setDocs] = useState<any[]>([]);
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
@@ -69,7 +72,11 @@ const DocumentsScreen = () => {
         },
       ]);
     } catch {
-      Alert.alert('Error', 'Failed to load documents');
+      showFluxAlert({
+        title: 'Load Failed',
+        message: 'Failed to load documents. Please pull to retry.',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -88,7 +95,11 @@ const DocumentsScreen = () => {
 
   const uploadDocumentFile = async (doc: any, fileAsset: any) => {
     if (!fileAsset?.uri) {
-      Alert.alert('Error', 'Failed to read selected file');
+      showFluxAlert({
+        title: 'Read Error',
+        message: 'Failed to read selected file.',
+        variant: 'error',
+      });
       return;
     }
 
@@ -118,9 +129,17 @@ const DocumentsScreen = () => {
         [doc.patchField]: uploadedUrl,
       });
       await fetchRiderProfile();
-      Alert.alert('Success', `${doc.label} uploaded successfully`);
+      showFluxAlert({
+        title: 'Uploaded',
+        message: `${doc.label} uploaded successfully.`,
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to update document');
+      showFluxAlert({
+        title: 'Upload Failed',
+        message: error.response?.data?.message || 'Failed to update document',
+        variant: 'error',
+      });
     } finally {
       setUploadingDocId(null);
     }
@@ -146,21 +165,34 @@ const DocumentsScreen = () => {
       }
       const asset = pickerResult.assets?.[0];
       if (!asset) {
-        Alert.alert('Error', 'No file selected');
+        showFluxAlert({
+          title: 'No File Selected',
+          message: 'Please select a clear photo of your document.',
+          variant: 'warning',
+        });
         return;
       }
       await uploadDocumentFile(doc, asset);
     } catch {
-      Alert.alert('Error', 'Failed to open file picker');
+      showFluxAlert({
+        title: 'Picker Error',
+        message: 'Failed to open camera or gallery.',
+        variant: 'error',
+      });
     }
   };
 
   const onSelectDocument = (doc: any) => {
-    Alert.alert('Upload Document', `Choose source for ${doc.label}`, [
-      {text: 'Camera', onPress: () => openPicker(doc, 'camera')},
-      {text: 'Gallery', onPress: () => openPicker(doc, 'gallery')},
-      {text: 'Cancel', style: 'cancel'},
-    ]);
+    showFluxAlert({
+      title: `Upload ${doc.label}`,
+      message: 'Choose where to capture or pick a clear photo of this document.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Camera', onPress: () => openPicker(doc, 'camera')},
+        {text: 'Gallery', onPress: () => openPicker(doc, 'gallery')},
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    });
   };
 
   if (loading) {
@@ -179,7 +211,7 @@ const DocumentsScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} style={styles.backBtn}>
           <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
         </TouchableOpacity>
         <View>
@@ -260,7 +292,7 @@ const DocumentsScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   loadingContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg},
   loadingText: {marginTop: 12, fontSize: 14, fontWeight: '600', color: colors.textSub},
@@ -289,6 +321,6 @@ const styles = StyleSheet.create({
   helpTextContainer: {flex: 1},
   helpTitle: {fontSize: 13, fontWeight: '800', color: colors.text, marginBottom: 4},
   helpSubtitle: {fontSize: 12, color: colors.textSub, lineHeight: 18},
-});
+});;
 
 export default DocumentsScreen;

@@ -40,6 +40,10 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+admin:
+  username: ${ADMIN_USERNAME:}
+  password: ${ADMIN_PASSWORD:}
+
 jwt:
   secret: ${JWT_SECRET}
   expiration: 7776000000
@@ -52,8 +56,8 @@ stripe:
   subscription-price-id: ${STRIPE_SUBSCRIPTION_PRICE_ID:disabled}
 
 aws:
-  access-key: ${AWS_ACCESS_KEY}
-  secret-key: ${AWS_SECRET_KEY}
+  access-key: ${AWS_ACCESS_KEY:}
+  secret-key: ${AWS_SECRET_KEY:}
   s3:
     bucket: ${AWS_S3_BUCKET:flux-documents}
     region: ${AWS_REGION:us-east-1}
@@ -63,13 +67,21 @@ google:
     api-key: ${GOOGLE_MAPS_API_KEY:}
 
 firebase:
+  api-key: ${FIREBASE_API_KEY:}
+  project-id: ${FIREBASE_PROJECT_ID:}
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+  required: ${FIREBASE_REQUIRED:true}
 
 app:
+  security:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3001,http://127.0.0.1:3001}
   bidding:
-    window-seconds: 45
-    min-bid: 40
-    max-bid: 500
+    window-seconds: ${BIDDING_WINDOW_SECONDS:180}
+    min-bid: ${BIDDING_MIN_BID:40}
+    max-bid: ${BIDDING_MAX_BID:10000}
   subscription:
     amount: 500
     grace-period-days: 3
+    free-tier-enabled: ${FREE_SUBSCRIPTIONS_ENABLED:false}
+  commission:
+    rate-percent: ${COMMISSION_RATE_PERCENT:15.0}

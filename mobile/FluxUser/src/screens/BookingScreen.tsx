@@ -6,12 +6,15 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
 } from 'react-native';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
+import {showFluxAlert} from '../context/AlertContext';
 
 const BookingScreen = ({route, navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {serviceType} = route.params;
 
   const [pickupAddress, setPickupAddress] = useState('');
@@ -45,12 +48,20 @@ const BookingScreen = ({route, navigation}: any) => {
 
   const handleSubmit = async () => {
     if (!pickupAddress || !dropAddress) {
-      Alert.alert('Error', 'Please fill in pickup and drop locations');
+      showFluxAlert({
+        title: 'Missing Addresses',
+        message: 'Please fill in both pickup and drop locations.',
+        variant: 'warning',
+      });
       return;
     }
 
     if (serviceType === 'errand' && !description) {
-      Alert.alert('Error', 'Please describe the errand task');
+      showFluxAlert({
+        title: 'Task Required',
+        message: 'Please describe the errand task so captains can bid accurately.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -76,10 +87,11 @@ const BookingScreen = ({route, navigation}: any) => {
 
       navigation.navigate('BidSelection', {bookingId: booking.id});
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to create booking',
-      );
+      showFluxAlert({
+        title: 'Booking Failed',
+        message: error.response?.data?.message || 'Failed to create booking',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -177,7 +189,7 @@ const BookingScreen = ({route, navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -256,6 +268,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-});
+});;
 
 export default BookingScreen;

@@ -28,12 +28,25 @@ public class PaymentService {
     @Value("${app.subscription.amount}")
     private Double subscriptionAmount;
 
+    @Value("${app.subscription.free-tier-enabled:false}")
+    private boolean freeTierEnabled;
+
     /**
      * Grants the rider a free subscription immediately without any payment.
      */
     @Transactional
     public Payment createFreeSubscription(Long riderId) {
-        Rider rider = riderService.getRiderById(riderId);
+        // Serialize activation per rider so concurrent retries cannot create two active rows.
+        Rider rider = riderService.getRiderByIdWithLock(riderId);
+
+        Payment existing = paymentRepository
+                .findFirstByRiderIdAndStatusOrderByCreatedAtDesc(riderId, "ACTIVE")
+                .filter(payment -> payment.getPeriodEnd() != null
+                        && payment.getPeriodEnd().isAfter(LocalDateTime.now()))
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
 
         LocalDateTime now = LocalDateTime.now();
         // Grant subscription for 100 years (effectively permanent for free tier)
@@ -60,23 +73,39 @@ public class PaymentService {
 
     // --- PaymentController stubs (used by REST API) ---
 
-    public String createSubscriptionIntent(Long riderId) {
-        // Auto-activate for free and return a dummy token
-        createFreeSubscription(riderId);
+    @Transactional
+    public String createSubscriptionIntent(Long riderUserId) {
+        if (!freeTierEnabled) {
+            throw new IllegalStateException("Subscription payments are not configured");
+        }
+        Rider rider = riderService.getRiderByUserId(riderUserId);
+        createFreeSubscription(rider.getId());
         return "FREE_SUBSCRIPTION_ACTIVATED";
     }
 
-    public Payment confirmSubscription(Long riderId, String paymentIntentId) {
-        return createFreeSubscription(riderId);
+    @Transactional
+    public Payment confirmSubscription(Long riderUserId, String paymentIntentId) {
+        if (!freeTierEnabled || !"FREE_SUBSCRIPTION_ACTIVATED".equals(paymentIntentId)) {
+            throw new IllegalStateException("Subscription payments are not configured");
+        }
+        Rider rider = riderService.getRiderByUserId(riderUserId);
+        return paymentRepository.findFirstByRiderIdAndStatusOrderByCreatedAtDesc(rider.getId(), "ACTIVE")
+                .filter(payment -> payment.getPeriodEnd() != null
+                        && payment.getPeriodEnd().isAfter(LocalDateTime.now()))
+                .orElseThrow(() -> new IllegalStateException("No server-created subscription activation exists"));
     }
 
     public void handleStripeWebhook(String payload, String signature) {
-        // Stripe is disabled - webhooks are ignored
-        log.info("Stripe webhook received but Stripe is disabled. Ignoring.");
+        throw new IllegalStateException("Stripe webhooks are disabled until provider verification is configured");
     }
 
     public String getSubscriptionStatus(Long userId) {
-        return "ACTIVE";
+        Rider rider = riderService.getRiderByUserId(userId);
+        return Boolean.TRUE.equals(rider.getSubscriptionActive())
+                && rider.getSubscriptionEndDate() != null
+                && rider.getSubscriptionEndDate().isAfter(LocalDateTime.now())
+                ? "ACTIVE"
+                : "INACTIVE";
     }
 
     // --- Query methods ---
@@ -90,7 +119,20 @@ public class PaymentService {
     }
 
     public long getTotalRevenueToday() {
-        // No revenue while Stripe is disabled
-        return 0;
+        LocalDateTime start = java.time.LocalDate.now().atStartOfDay();
+        LocalDateTime end = start.plusDays(1);
+        return Math.round(paymentRepository.findByCreatedAtBetween(start, end).stream()
+                .filter(payment -> "SUCCEEDED".equalsIgnoreCase(payment.getStatus())
+                        || "ACTIVE".equalsIgnoreCase(payment.getStatus()))
+                .mapToDouble(payment -> payment.getAmount() == null ? 0.0 : payment.getAmount())
+                .sum());
+    }
+
+    public double getTotalRevenue() {
+        return paymentRepository.findAll().stream()
+                .filter(payment -> "SUCCEEDED".equalsIgnoreCase(payment.getStatus())
+                        || "ACTIVE".equalsIgnoreCase(payment.getStatus()))
+                .mapToDouble(payment -> payment.getAmount() == null ? 0.0 : payment.getAmount())
+                .sum();
     }
 }

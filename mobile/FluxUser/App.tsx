@@ -1,14 +1,18 @@
 import React from 'react';
-import {StyleSheet, View, ActivityIndicator, StatusBar} from 'react-native';
+import {View, ActivityIndicator, StatusBar} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {Provider, useDispatch, useSelector} from 'react-redux';
 import {store, RootState, AppDispatch} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
 import {bootstrapAuth} from './src/store/thunks/authThunks';
+import {FluxAlertProvider} from './src/context/AlertContext';
+import {ThemeProvider, useTheme} from './src/context/ThemeContext';
 import './global.css';
 
 const RootGate = () => {
   const dispatch = useDispatch<AppDispatch>();
   const {isInitialized} = useSelector((state: RootState) => state.auth);
+  const {colors, isDark} = useTheme();
 
   React.useEffect(() => {
     dispatch(bootstrapAuth());
@@ -21,37 +25,38 @@ const RootGate = () => {
           flex: 1,
           justifyContent: 'center',
           alignItems: 'center',
-          backgroundColor: '#000',
+          backgroundColor: colors.bg,
         }}>
-        <StatusBar barStyle="light-content" backgroundColor="#000" />
-        <ActivityIndicator size="large" color="#EAB308" />
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={colors.bg}
+        />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
 
   return (
     <>
-      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.bg}
+      />
       <AppNavigator />
     </>
   );
 };
 
 const App = () => (
-  <Provider store={store}>
-    <RootGate />
-  </Provider>
+  <SafeAreaProvider>
+    <ThemeProvider>
+      <FluxAlertProvider>
+        <Provider store={store}>
+          <RootGate />
+        </Provider>
+      </FluxAlertProvider>
+    </ThemeProvider>
+  </SafeAreaProvider>
 );
-
-const styles = StyleSheet.create({
-  splashContainer: {
-    flex: 1,
-  },
-  splashImage: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
-});
 
 export default App;

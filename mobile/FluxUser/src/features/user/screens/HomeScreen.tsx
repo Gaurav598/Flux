@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef, useCallback} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {
   View,
   Text,
@@ -7,7 +8,6 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
   StyleSheet,
   useWindowDimensions,
   Animated,
@@ -17,18 +17,18 @@ import {
 import MapView, {
   Marker,
   Circle,
-  PROVIDER_DEFAULT,
-  UrlTile,
   Region,
 } from 'react-native-maps';
+import ReliableMapView from '../../../components/ReliableMapView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  colors,
-  getMapVehicle,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../../../theme';
+import {getMapVehicle, getVehicleImage, normalizeVehicleId, ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
+import {
+  AnimatedPressable,
+  PulseDot,
+} from '../../../components/MotionPrimitives';
+import {showFluxAlert} from '../../../context/AlertContext';
 import {VEHICLE_TYPES} from '../../../data/mockData';
 import {useSelector} from 'react-redux';
 import {RootState} from '../../../store';
@@ -40,6 +40,12 @@ import {
   watchLocation,
   clearLocationWatch,
 } from '../../../services/locationService';
+import {
+  DEFAULT_LOCATION_LABEL,
+  DEFAULT_MAP_COORDINATE,
+  isInsideIndiaServiceArea,
+  toMapCoordinate,
+} from '../../../utils/mapCoordinates';
 import {
   searchPlaces,
   getNearbyPlaces,
@@ -57,7 +63,7 @@ import {
   ArrowRight,
 } from 'lucide-react-native';
 
-const FALLBACK_LOCATION = 'Getting your location...';
+const FALLBACK_LOCATION = DEFAULT_LOCATION_LABEL;
 const INITIAL_SHEET_VISIBLE_RATIO = 0.4;
 const EXPANDED_SHEET_VISIBLE_RATIO = 0.75;
 const COLLAPSED_SHEET_VISIBLE_RATIO = 0.4;
@@ -76,6 +82,8 @@ type NearbyRider = {
 };
 
 const HomeScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {width, height} = useWindowDimensions();
   const maxSheetHeight = height * EXPANDED_SHEET_VISIBLE_RATIO;
   const initialSheetOffset =
@@ -93,12 +101,14 @@ const HomeScreen = ({navigation}: any) => {
   const sheetOffsetRef = useRef(initialSheetOffset);
 
   const [searchText, setSearchText] = useState('');
+  const [pickupSearchText, setPickupSearchText] = useState(FALLBACK_LOCATION);
+  const [activeSearchField, setActiveSearchField] = useState<'pickup' | 'drop'>('drop');
   const [showSearch, setShowSearch] = useState(false);
   const [currentLocation, setCurrentLocation] = useState(FALLBACK_LOCATION);
   const [currentCoords, setCurrentCoords] = useState<{
     latitude: number;
     longitude: number;
-  } | null>(null);
+  } | null>(DEFAULT_MAP_COORDINATE);
   const [heading, setHeading] = useState<number>(0);
   const [popularPlaces, setPopularPlaces] = useState<PlaceResult[]>([]);
   const [searchResults, setSearchResults] = useState<PlaceResult[]>([]);
@@ -124,15 +134,25 @@ const HomeScreen = ({navigation}: any) => {
       setLoading(true);
       const hasPermission = await requestLocationPermission();
       if (!hasPermission) {
-        Alert.alert(
-          'Permission Required',
-          'Location permission is needed to find nearby places',
-        );
-        setCurrentLocation('Location unavailable');
+        showFluxAlert({
+          title: 'Using Default Location',
+          message:
+            'Location permission is off, so pickup defaults to Indira Gandhi International Airport. You can change it anytime in Search.',
+          variant: 'info',
+        });
+        setCurrentCoords(DEFAULT_MAP_COORDINATE);
+        setCurrentLocation(DEFAULT_LOCATION_LABEL);
         setLoading(false);
         return;
       }
-      const coords = await getCurrentLocation();
+      const rawCoords = await getCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawCoords.latitude,
+        rawCoords.longitude,
+      );
+      const coords = inIndia
+        ? rawCoords
+        : {...DEFAULT_MAP_COORDINATE, heading: 0};
       setCurrentCoords({
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -142,12 +162,23 @@ const HomeScreen = ({navigation}: any) => {
       }
       animateToCoords(coords);
       setCurrentLocation(
-        `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`,
+        inIndia
+          ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+          : DEFAULT_LOCATION_LABEL,
       );
       setLoading(false);
 
       // Resolve address + nearby suggestions in the background so UI never blocks.
       void (async () => {
+        if (!inIndia) {
+          const nearbyResult = await Promise.allSettled([
+            getNearbyPlaces(coords.latitude, coords.longitude),
+          ]);
+          if (nearbyResult[0].status === 'fulfilled') {
+            setPopularPlaces(nearbyResult[0].value);
+          }
+          return;
+        }
         const [addressResult, nearbyResult] = await Promise.allSettled([
           reverseGeocode(coords.latitude, coords.longitude),
           getNearbyPlaces(coords.latitude, coords.longitude),
@@ -163,6 +194,9 @@ const HomeScreen = ({navigation}: any) => {
 
       watchIdRef.current = watchLocation(
         loc => {
+          if (!isInsideIndiaServiceArea(loc.latitude, loc.longitude)) {
+            return;
+          }
           setCurrentCoords({latitude: loc.latitude, longitude: loc.longitude});
           if (loc.heading != null && !isNaN(loc.heading) && loc.heading >= 0) {
             setHeading(loc.heading);
@@ -172,27 +206,31 @@ const HomeScreen = ({navigation}: any) => {
       );
     } catch (error) {
       console.log('Location init failed:', error);
-      setCurrentLocation('Unable to fetch location. Tap recenter to retry');
+      setCurrentCoords(DEFAULT_MAP_COORDINATE);
+      setCurrentLocation(DEFAULT_LOCATION_LABEL);
       setLoading(false);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const activeQuery =
+    activeSearchField === 'pickup' ? pickupSearchText : searchText;
+
   const searchPlacesDebounced = useCallback(async () => {
     try {
       setSearchLoading(true);
       const results = await searchPlaces(
-        searchText,
-        currentCoords || undefined,
+        activeQuery,
+        currentCoords || DEFAULT_MAP_COORDINATE,
       );
       setSearchResults(results);
     } catch (e) {
-      console.error('Error searching places:', e);
+      console.log('Error searching places:', e);
     } finally {
       setSearchLoading(false);
     }
-  }, [currentCoords, searchText]);
+  }, [activeQuery, currentCoords]);
 
   useEffect(() => {
     initializeLocation();
@@ -214,9 +252,15 @@ const HomeScreen = ({navigation}: any) => {
 
   useEffect(() => {
     loadActiveBooking();
-    const interval = setInterval(loadActiveBooking, 7000);
+    const interval = setInterval(loadActiveBooking, 5000);
     return () => clearInterval(interval);
   }, [loadActiveBooking]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadActiveBooking();
+    }, [loadActiveBooking]),
+  );
 
   const loadNearbyRiders = useCallback(async () => {
     if (!currentCoords) {
@@ -236,8 +280,10 @@ const HomeScreen = ({navigation}: any) => {
       setNearbyRiders(
         riders.filter(
           rider =>
-            Number.isFinite(Number(rider.currentLatitude)) &&
-            Number.isFinite(Number(rider.currentLongitude)) &&
+            !!toMapCoordinate(
+              rider.currentLatitude,
+              rider.currentLongitude,
+            ) &&
             (selectedVehicleId === 'parcel' ||
               normalizeVehicleId(rider.vehicleType) === selectedVehicleId),
         ),
@@ -254,13 +300,16 @@ const HomeScreen = ({navigation}: any) => {
   }, [loadNearbyRiders]);
 
   useEffect(() => {
-    if (searchText.trim().length >= 2) {
-      const t = setTimeout(searchPlacesDebounced, 500);
+    if (!showSearch) {
+      return;
+    }
+    if (activeQuery.trim().length >= 2) {
+      const t = setTimeout(searchPlacesDebounced, 400);
       return () => clearTimeout(t);
     } else {
       setSearchResults([]);
     }
-  }, [searchPlacesDebounced, searchText]);
+  }, [activeQuery, searchPlacesDebounced, showSearch]);
 
   const snapSheetTo = useCallback(
     (offset: number) => {
@@ -312,9 +361,11 @@ const HomeScreen = ({navigation}: any) => {
   ).current;
 
   const animateToCoords = (coords: {latitude: number; longitude: number}) => {
+    const validCoordinate = toMapCoordinate(coords.latitude, coords.longitude);
+    if (!validCoordinate) return;
     mapRef.current?.animateToRegion(
       {
-        ...coords,
+        ...validCoordinate,
         latitudeDelta: 0.015,
         longitudeDelta: 0.015,
       },
@@ -422,7 +473,11 @@ const HomeScreen = ({navigation}: any) => {
   const getNavigationPayload = (place: PlaceResult, vehicle: any) => {
     const pickup = getPickupInfo();
     if (!pickup.coords) {
-      Alert.alert('Error', 'Unable to get your pickup location');
+      showFluxAlert({
+        title: 'Locating Pickup',
+        message: 'Unable to determine your pickup location yet. Please wait a moment or recenter.',
+        variant: 'warning',
+      });
       return null;
     }
     const distance = calculateDistance(
@@ -479,9 +534,8 @@ const HomeScreen = ({navigation}: any) => {
   return (
     <View style={styles.container}>
       <View style={styles.mapContainer}>
-        <MapView
+        <ReliableMapView
           ref={mapRef}
-          provider={PROVIDER_DEFAULT}
           style={StyleSheet.absoluteFill}
           initialRegion={{
             latitude: currentCoords?.latitude ?? 28.6139,
@@ -493,25 +547,20 @@ const HomeScreen = ({navigation}: any) => {
           showsMyLocationButton={false}
           showsCompass={false}
           onRegionChangeComplete={handleMapRegionChangeComplete}>
-          {/* CartoDB Dark Matter tiles — no API key required */}
-          <UrlTile
-            urlTemplate="https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-            maximumZ={19}
-            flipY={false}
-            zIndex={-1}
-          />
           {/* User location - Google Maps style blue dot with direction cone */}
           {nearbyRiders.map((rider, index) => {
+            const coordinate = toMapCoordinate(
+              rider.currentLatitude,
+              rider.currentLongitude,
+            );
+            if (!coordinate) return null;
             const mapVehicle = getMapVehicle(
               normalizeVehicleId(rider.vehicleType),
             );
             return (
               <Marker
                 key={`${rider.id || 'nearby'}-${index}`}
-                coordinate={{
-                  latitude: Number(rider.currentLatitude),
-                  longitude: Number(rider.currentLongitude),
-                }}
+                coordinate={coordinate}
                 anchor={{x: 0.5, y: 0.5}}
                 flat
                 tracksViewChanges={false}>
@@ -556,7 +605,7 @@ const HomeScreen = ({navigation}: any) => {
               </Marker>
             </>
           )}
-        </MapView>
+        </ReliableMapView>
 
         {/* Fixed center pin for pickup (Rapido style) - only in pin mode */}
         {pickupMode === 'pin' && (
@@ -611,16 +660,51 @@ const HomeScreen = ({navigation}: any) => {
         </View>
 
         {activeBooking?.id ? (
-          <TouchableOpacity
-            style={[styles.ongoingRideBtn, { top: Math.max(insets.top + 10, 40) + 68 }]}
-            onPress={() =>
+          <AnimatedPressable
+            style={[styles.ongoingRideBtn, { top: Math.max(insets.top + 10, 40) + 64 }]}
+            onPress={() => {
+              const status = String(activeBooking.status || '').toUpperCase();
+              if (status === 'BIDDING' || status === 'PENDING') {
+                navigation.navigate('UserBids', {
+                  rideId: String(activeBooking.id),
+                  from: activeBooking.pickupAddress || '',
+                  to: activeBooking.dropAddress || '',
+                  maxFare: Number(
+                    activeBooking.userEnteredAmount ||
+                      activeBooking.estimatedFare ||
+                      0,
+                  ),
+                  vehicleType: activeBooking.vehicleType || 'Bike',
+                  distanceKm: Number(activeBooking.estimatedDistance || 0),
+                  biddingEndTime:
+                    activeBooking.biddingEndTimeUtc ??
+                    activeBooking.biddingEndTime ??
+                    null,
+                });
+                return;
+              }
               navigation.navigate('UserTracking', {
                 rideId: String(activeBooking.id),
-              })
-            }>
-            <Route size={16} color="white" strokeWidth={2.8} />
-            <Text style={styles.ongoingRideText}>Ongoing Ride</Text>
-          </TouchableOpacity>
+                from: activeBooking.pickupAddress || '',
+                to: activeBooking.dropAddress || '',
+                maxFare: Number(
+                  activeBooking.finalFare ||
+                    activeBooking.userEnteredAmount ||
+                    activeBooking.estimatedFare ||
+                    0,
+                ),
+              });
+            }}>
+            <PulseDot color={colors.onAccent} size={8} />
+            <Route size={15} color={colors.onAccent} strokeWidth={2.8} style={{marginLeft: 8}} />
+            <Text style={styles.ongoingRideText}>
+              {['BIDDING', 'PENDING'].includes(
+                String(activeBooking.status || '').toUpperCase(),
+              )
+                ? 'Finding Captain'
+                : 'Live Ride'}
+            </Text>
+          </AnimatedPressable>
         ) : null}
 
         {/* Map action buttons — bottom right */}
@@ -720,13 +804,15 @@ const HomeScreen = ({navigation}: any) => {
             <ArrowRight size={16} color={colors.textMute} />
           </View>
         )}
-        <TouchableOpacity
-          activeOpacity={0.9}
+        <AnimatedPressable
           style={styles.searchBar}
           onPress={() => setShowSearch(true)}>
-          <Search size={20} color="#9CA3AF" strokeWidth={2.5} />
-          <Text style={styles.searchPlaceholder}>Where to go?</Text>
-        </TouchableOpacity>
+          <View style={styles.searchIconPill}>
+            <Search size={17} color={colors.onAccent} strokeWidth={2.8} />
+          </View>
+          <Text style={styles.searchPlaceholder}>Where are we heading?</Text>
+          <ArrowRight size={18} color={colors.accent} strokeWidth={2.5} />
+        </AnimatedPressable>
         {sheetExpanded && popularPlaces.length > 0 && (
           <View style={styles.nearbySection}>
             <View style={styles.nearbyHeader}>
@@ -820,6 +906,7 @@ const HomeScreen = ({navigation}: any) => {
               onPress={() => {
                 setShowSearch(false);
                 setSearchText('');
+                setActiveSearchField('drop');
               }}
               style={styles.closeBtn}>
               <X size={26} color={colors.text} />
@@ -827,26 +914,104 @@ const HomeScreen = ({navigation}: any) => {
             <Text style={styles.searchTitle}>Search</Text>
           </View>
           <View style={styles.searchInputs}>
-            <View style={styles.inputRow}>
+            <View
+              style={[
+                styles.inputRow,
+                activeSearchField === 'pickup' && {
+                  borderColor: colors.success,
+                },
+              ]}>
               <View style={[styles.dot, {backgroundColor: '#22C55E'}]} />
-              <Text style={styles.inputFixed} numberOfLines={1}>
-                {pickupInfo.address}
-              </Text>
+              <TextInput
+                style={styles.textIn}
+                placeholder="Pickup location..."
+                placeholderTextColor={colors.textMute}
+                value={
+                  activeSearchField === 'pickup'
+                    ? pickupSearchText
+                    : pickupInfo.address
+                }
+                onFocus={() => {
+                  setActiveSearchField('pickup');
+                  setPickupSearchText(pickupInfo.address);
+                  setSearchResults([]);
+                }}
+                onChangeText={text => {
+                  setActiveSearchField('pickup');
+                  setPickupSearchText(text);
+                }}
+              />
+              {activeSearchField === 'pickup' && pickupSearchText.length > 0 && (
+                <TouchableOpacity onPress={() => setPickupSearchText('')}>
+                  <X size={16} color={colors.textMute} />
+                </TouchableOpacity>
+              )}
             </View>
-            <View style={styles.inputRow}>
+            <View
+              style={[
+                styles.inputRow,
+                activeSearchField === 'drop' && {
+                  borderColor: colors.accent,
+                },
+              ]}>
               <View style={[styles.dot, {backgroundColor: '#EF4444'}]} />
               <TextInput
                 style={styles.textIn}
                 placeholder="Where to?"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.textMute}
                 value={searchText}
-                onChangeText={setSearchText}
+                onFocus={() => {
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}
+                onChangeText={text => {
+                  setActiveSearchField('drop');
+                  setSearchText(text);
+                }}
                 autoFocus
               />
+              {searchText.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchText('')}>
+                  <X size={16} color={colors.textMute} />
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={{flexDirection: 'row', gap: 8, marginBottom: 4}}>
+              <TouchableOpacity
+                style={styles.quickChip}
+                onPress={() => {
+                  setPickupMode('pin');
+                  setPinCoords(DEFAULT_MAP_COORDINATE);
+                  setPinAddress(DEFAULT_LOCATION_LABEL);
+                  setPickupSearchText(DEFAULT_LOCATION_LABEL);
+                  animateToCoords(DEFAULT_MAP_COORDINATE);
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}>
+                <MapPin size={13} color={colors.accentText} />
+                <Text style={styles.quickChipText}>IGI Airport</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickChip}
+                onPress={() => {
+                  setPickupMode('current');
+                  setPickupSearchText(currentLocation);
+                  if (currentCoords) {
+                    animateToCoords(currentCoords);
+                  } else {
+                    void initializeLocation();
+                  }
+                  setActiveSearchField('drop');
+                  setSearchResults([]);
+                }}>
+                <LocateFixed size={13} color={colors.success} />
+                <Text style={styles.quickChipText}>Use GPS</Text>
+              </TouchableOpacity>
             </View>
           </View>
           <ScrollView
             style={styles.results}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {searchLoading ? (
               <ActivityIndicator
@@ -859,15 +1024,37 @@ const HomeScreen = ({navigation}: any) => {
                   key={place.id}
                   style={styles.resultItem}
                   onPress={() => {
-                    setShowSearch(false);
-                    handleSelectPlace(place);
+                    if (activeSearchField === 'pickup') {
+                      const nextCoords = {
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                      };
+                      setPickupMode('pin');
+                      setPinCoords(nextCoords);
+                      setPinAddress(place.address);
+                      setPickupSearchText(place.address);
+                      animateToCoords(nextCoords);
+                      setActiveSearchField('drop');
+                      setSearchResults([]);
+                    } else {
+                      setShowSearch(false);
+                      setActiveSearchField('drop');
+                      handleSelectPlace(place);
+                    }
                   }}>
                   <View style={styles.resultIcon}>
-                    <MapPin size={18} color="#6B7280" />
+                    <MapPin
+                      size={18}
+                      color={
+                        activeSearchField === 'pickup'
+                          ? colors.success
+                          : colors.textMute
+                      }
+                    />
                   </View>
                   <View style={{flex: 1}}>
                     <Text style={styles.resultName}>{place.name}</Text>
-                    <Text style={styles.resultAddr} numberOfLines={1}>
+                    <Text style={styles.resultAddr} numberOfLines={2}>
                       {place.address}
                     </Text>
                   </View>
@@ -875,21 +1062,35 @@ const HomeScreen = ({navigation}: any) => {
               ))
             )}
             {!searchLoading &&
-              searchText.trim().length < 2 &&
+              activeQuery.trim().length < 2 &&
               popularPlaces.map(place => (
                 <TouchableOpacity
                   key={place.id}
                   style={styles.resultItem}
                   onPress={() => {
-                    setShowSearch(false);
-                    handleSelectPlace(place);
+                    if (activeSearchField === 'pickup') {
+                      const nextCoords = {
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                      };
+                      setPickupMode('pin');
+                      setPinCoords(nextCoords);
+                      setPinAddress(place.address);
+                      setPickupSearchText(place.address);
+                      animateToCoords(nextCoords);
+                      setActiveSearchField('drop');
+                      setSearchResults([]);
+                    } else {
+                      setShowSearch(false);
+                      handleSelectPlace(place);
+                    }
                   }}>
                   <View style={styles.resultIcon}>
                     <Clock size={18} color={colors.textMute} />
                   </View>
                   <View style={{flex: 1}}>
                     <Text style={styles.resultName}>{place.name}</Text>
-                    <Text style={styles.resultAddr} numberOfLines={1}>
+                    <Text style={styles.resultAddr} numberOfLines={2}>
                       {place.address}
                     </Text>
                   </View>
@@ -902,7 +1103,7 @@ const HomeScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   mapContainer: {...StyleSheet.absoluteFillObject, overflow: 'hidden'},
 
@@ -1027,16 +1228,16 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   profileBtn: {
-    backgroundColor: colors.surface,
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     padding: 12,
     borderRadius: 16,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: isDark ? 0.45 : 0.12,
+    shadowRadius: 12,
+    elevation: 8,
   },
   profilePhotoCircle: {
     width: 24,
@@ -1046,20 +1247,20 @@ const styles = StyleSheet.create({
   },
   locationBadge: {
     flex: 1,
-    marginLeft: 12,
-    backgroundColor: colors.surface,
+    marginLeft: 10,
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: isDark ? 0.45 : 0.12,
+    shadowRadius: 12,
+    elevation: 8,
   },
   locationDot: {
     width: 8,
@@ -1075,42 +1276,42 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 11,
     backgroundColor: colors.accent,
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    shadowColor: colors.accent,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
   },
   ongoingRideText: {
     color: colors.onAccent,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
-    marginLeft: 7,
-    letterSpacing: 0.3,
+    marginLeft: 6,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
 
   // Map action buttons
   mapActions: {position: 'absolute', bottom: 16, right: 16},
   mapActionBtn: {
-    backgroundColor: colors.surface,
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     width: 46,
     height: 46,
-    borderRadius: 14,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: isDark ? 0.45 : 0.12,
+    shadowRadius: 12,
+    elevation: 8,
   },
   mapActionBtnActive: {
     backgroundColor: colors.accent,
@@ -1132,13 +1333,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: -4},
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 16,
+    shadowOffset: {width: 0, height: -8},
+    shadowOpacity: 0.55,
+    shadowRadius: 20,
+    elevation: 20,
   },
   sheetHandle: {
-    width: 40,
+    width: 44,
     height: 5,
     backgroundColor: colors.borderStrong,
     borderRadius: 3,
@@ -1153,16 +1354,17 @@ const styles = StyleSheet.create({
   sheetEyebrow: {
     fontSize: 11,
     fontWeight: '900',
-    color: colors.textMute,
+    color: colors.accent,
     textTransform: 'uppercase',
-    letterSpacing: 1.2,
+    letterSpacing: 1.5,
     marginBottom: 4,
   },
   sheetTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
     color: colors.text,
-    marginBottom: 6,
+    letterSpacing: -0.4,
+    marginBottom: 8,
   },
   vehicleCarouselScroll: {
     height: 134,
@@ -1174,9 +1376,9 @@ const styles = StyleSheet.create({
   vehicleHeroCard: {
     height: 128,
     borderRadius: 26,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceAlt,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
@@ -1184,15 +1386,15 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   vehicleHeroCardActive: {
-    borderColor: 'rgba(255,255,255,0.42)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderColor: colors.accent,
+    backgroundColor: 'rgba(245, 183, 0, 0.08)',
   },
   vehicleGlow: {
     position: 'absolute',
     width: 190,
     height: 190,
     borderRadius: 95,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(245, 183, 0, 0.16)',
     left: -38,
     top: -26,
   },
@@ -1273,19 +1475,28 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1.5,
+    borderColor: colors.accentBorder,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
     marginBottom: 10,
   },
+  searchIconPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchPlaceholder: {
+    flex: 1,
     marginLeft: 12,
-    fontSize: 16,
-    color: colors.textMute,
-    fontWeight: '600',
+    fontSize: 15.5,
+    color: colors.text,
+    fontWeight: '700',
   },
   serviceGrid: {flexDirection: 'row', justifyContent: 'space-between'},
   serviceItem: {alignItems: 'center'},
@@ -1408,6 +1619,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
   },
-});
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textSub,
+  },
+});;
 
 export default HomeScreen;

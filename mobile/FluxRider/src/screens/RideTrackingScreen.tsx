@@ -5,28 +5,32 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Alert,
   useWindowDimensions,
   Platform,
   Linking,
   ScrollView,
 } from 'react-native';
-import MapView, {Marker, PROVIDER_DEFAULT, Polyline, UrlTile} from 'react-native-maps';
+import MapView, {Marker, Polyline} from 'react-native-maps';
+import ReliableMapView from '../components/ReliableMapView';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
-import {colors, normalizeVehicleId} from '../theme';
+import {normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {
   ApproachingVehicleMarker,
   UserLocationMarker,
 } from '../components/MapMarkers';
 import {getDrivingRoute} from '../services/directionsService';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable, PulseDot} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   clearLocationWatch,
   watchLocation,
   requestLocationPermission,
   getCurrentLocation,
 } from '../services/locationService';
+import {subscribeToBookingRealtime} from '../services/realtimeService';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Navigation,
@@ -38,6 +42,10 @@ import {
   User,
   AlertCircle,
 } from 'lucide-react-native';
+import {
+  DEFAULT_MAP_COORDINATE,
+  toMapCoordinate,
+} from '../utils/mapCoordinates';
 
 interface Booking {
   id: number;
@@ -58,6 +66,8 @@ interface Booking {
 }
 
 const RideTrackingScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height: windowHeight} = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const route = useRoute();
@@ -70,25 +80,25 @@ const RideTrackingScreen = () => {
   const [booking, setBooking] = useState<Booking | null>(
     params.booking || null,
   );
-  const [currentLocation, setCurrentLocation] = useState({
-    latitude: 28.6139,
-    longitude: 77.209,
-  });
+  const [currentLocation, setCurrentLocation] = useState(DEFAULT_MAP_COORDINATE);
   const [otp, setOtp] = useState('');
   const [rideStatus, setRideStatus] = useState<
     'ACCEPTED' | 'RIDER_EN_ROUTE' | 'RIDER_ARRIVED' | 'IN_PROGRESS' | 'COMPLETED'
   >('ACCEPTED');
   const [loading, setLoading] = useState(false);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [routeCoords, setRouteCoords] = useState<any[]>([]);
+  const terminalHandled = useRef(false);
+  const lastFittedStatusRef = useRef<string | null>(null);
+  const lastRouteRequestRef = useRef(0);
+  const lastRouteStatusRef = useRef<string | null>(null);
 
-  const asCoordinate = (value: unknown, fallback: number) => {
-    const num = Number(value);
-    return Number.isFinite(num) ? num : fallback;
-  };
-  const hasValidCoordinate = (value: unknown) => {
-    const num = Number(value);
-    return Number.isFinite(num) && Math.abs(num) <= 180;
-  };
+  const stopLocationTracking = useCallback(() => {
+    if (watchIdRef.current !== null) {
+      clearLocationWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }, []);
 
   const fetchBookingDetails = useCallback(async () => {
     if (!resolvedBookingId) {
@@ -96,14 +106,45 @@ const RideTrackingScreen = () => {
     }
     try {
       const response = await api.get(`/bookings/${resolvedBookingId}`);
+      const authoritativeStatus = String(response.data?.status || '').toUpperCase();
+      if (
+        authoritativeStatus === 'CANCELLED_BY_USER' ||
+        authoritativeStatus === 'CANCELLED_BY_RIDER' ||
+        authoritativeStatus === 'NO_RIDERS_AVAILABLE' ||
+        authoritativeStatus === 'COMPLETED'
+      ) {
+        stopLocationTracking();
+        if (!terminalHandled.current) {
+          terminalHandled.current = true;
+          showFluxAlert({
+            title:
+              authoritativeStatus === 'COMPLETED'
+                ? 'Ride Completed'
+                : 'Booking Cancelled',
+            message:
+              authoritativeStatus === 'COMPLETED'
+                ? 'This trip is complete and earnings have been recorded.'
+                : 'This booking is no longer active.',
+            variant: authoritativeStatus === 'COMPLETED' ? 'success' : 'warning',
+            buttons: [
+              {text: 'Back to Home', onPress: () => (navigation as any).replace('Home')},
+            ],
+          });
+        }
+        return;
+      }
       setBooking(response.data);
       const status = response.data?.status;
       if (status === 'CANCELLED_BY_USER' || status === 'CANCELLED') {
-        Alert.alert('Ride Cancelled', 'The user has cancelled the ride.');
+        showFluxAlert({
+          title: 'Passenger Cancelled',
+          message: 'The passenger has cancelled this ride.',
+          variant: 'warning',
+        });
         (navigation as any).replace('Home');
         return;
       }
-      
+
       const nextStatus = String(status || 'ACCEPTED') as
         | 'ACCEPTED'
         | 'RIDER_EN_ROUTE'
@@ -114,7 +155,7 @@ const RideTrackingScreen = () => {
     } catch (error) {
       console.log('Error fetching booking:', error);
     }
-  }, [resolvedBookingId]);
+  }, [navigation, resolvedBookingId, stopLocationTracking]);
 
   const startLocationTracking = useCallback(async () => {
     if (watchIdRef.current !== null) {
@@ -151,20 +192,22 @@ const RideTrackingScreen = () => {
 
   useEffect(() => {
     if (!resolvedBookingId && !params.booking) {
-      Alert.alert('Ride not found', 'Unable to load ride details.', [
-        {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-      ]);
+      showFluxAlert({
+        title: 'Ride Not Found',
+        message: 'Unable to load active ride details.',
+        variant: 'error',
+        buttons: [
+          {text: 'Back to Home', onPress: () => (navigation as any).replace('Home')},
+        ],
+      });
       return;
     }
     fetchBookingDetails();
     startLocationTracking();
-    const interval = setInterval(fetchBookingDetails, 5000);
+    const interval = setInterval(fetchBookingDetails, 30000);
     return () => {
       clearInterval(interval);
-      if (watchIdRef.current !== null) {
-        clearLocationWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
+      stopLocationTracking();
     };
   }, [
     fetchBookingDetails,
@@ -172,33 +215,39 @@ const RideTrackingScreen = () => {
     params.booking,
     resolvedBookingId,
     startLocationTracking,
+    stopLocationTracking,
   ]);
 
   useEffect(() => {
-    if (booking && mapRef.current) {
+    let unsubscribe: () => void = () => {};
+    let mounted = true;
+    if (!resolvedBookingId) return undefined;
+    void subscribeToBookingRealtime(Number(resolvedBookingId), {
+      onConnected: fetchBookingDetails,
+      onStatus: fetchBookingDetails,
+      onConnectionChange: connected => mounted && setRealtimeConnected(connected),
+    }).then(cleanup => {
+      if (mounted) unsubscribe = cleanup;
+      else cleanup();
+    });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [fetchBookingDetails, resolvedBookingId]);
+
+  useEffect(() => {
+    if (booking && mapRef.current && lastFittedStatusRef.current !== rideStatus) {
+      const target =
+        rideStatus === 'ACCEPTED' ||
+        rideStatus === 'RIDER_EN_ROUTE' ||
+        rideStatus === 'RIDER_ARRIVED'
+          ? toMapCoordinate(booking.pickupLatitude, booking.pickupLongitude)
+          : toMapCoordinate(booking.dropLatitude, booking.dropLongitude);
+      if (!target) return;
       const coordinates = [
         currentLocation,
-        rideStatus === 'ACCEPTED' || rideStatus === 'RIDER_ARRIVED'
-          ? {
-              latitude: asCoordinate(
-                booking.pickupLatitude,
-                currentLocation.latitude,
-              ),
-              longitude: asCoordinate(
-                booking.pickupLongitude,
-                currentLocation.longitude,
-              ),
-            }
-          : {
-              latitude: asCoordinate(
-                booking.dropLatitude,
-                currentLocation.latitude,
-              ),
-              longitude: asCoordinate(
-                booking.dropLongitude,
-                currentLocation.longitude,
-              ),
-            },
+        target,
       ];
 
       mapRef.current.fitToCoordinates(coordinates, {
@@ -210,6 +259,7 @@ const RideTrackingScreen = () => {
         },
         animated: true,
       });
+      lastFittedStatusRef.current = rideStatus;
     }
   }, [booking, currentLocation, rideStatus, windowHeight]);
 
@@ -220,39 +270,30 @@ const RideTrackingScreen = () => {
     return rideStatus === 'ACCEPTED' ||
       rideStatus === 'RIDER_EN_ROUTE' ||
       rideStatus === 'RIDER_ARRIVED'
-      ? {
-          latitude: asCoordinate(booking.pickupLatitude, currentLocation.latitude),
-          longitude: asCoordinate(
-            booking.pickupLongitude,
-            currentLocation.longitude,
-          ),
-        }
-      : {
-          latitude: asCoordinate(booking.dropLatitude, currentLocation.latitude),
-          longitude: asCoordinate(booking.dropLongitude, currentLocation.longitude),
-        };
-  }, [booking, currentLocation, rideStatus]);
+      ? toMapCoordinate(booking.pickupLatitude, booking.pickupLongitude)
+      : toMapCoordinate(booking.dropLatitude, booking.dropLongitude);
+  }, [booking, rideStatus]);
 
   const canRenderDirections =
     !!destination &&
-    hasValidCoordinate(currentLocation.latitude) &&
-    hasValidCoordinate(currentLocation.longitude) &&
-    hasValidCoordinate(destination.latitude) &&
-    hasValidCoordinate(destination.longitude);
+    !!toMapCoordinate(currentLocation.latitude, currentLocation.longitude);
 
   useEffect(() => {
     if (!canRenderDirections || !destination) {
+      setRouteCoords([]);
       return;
     }
-
+    const now = Date.now();
+    const statusChanged = lastRouteStatusRef.current !== rideStatus;
+    if (!statusChanged && now - lastRouteRequestRef.current < 15_000) return;
+    lastRouteRequestRef.current = now;
+    lastRouteStatusRef.current = rideStatus;
     getDrivingRoute(currentLocation, destination).then(res => {
-      if (res && res.coordinates) {
-        setRouteCoords(res.coordinates);
-      }
+      setRouteCoords(res?.coordinates || []);
     });
-  }, [currentLocation, destination, canRenderDirections]);
+  }, [currentLocation, destination, canRenderDirections, rideStatus]);
 
-  const handleOpenNavigation = () => {
+  const handleOpenNavigation = async () => {
     const dest =
       rideStatus === 'IN_PROGRESS'
         ? {
@@ -265,8 +306,28 @@ const RideTrackingScreen = () => {
             lng: booking?.pickupLongitude,
             label: booking?.pickupAddress,
           };
-    if (!dest.lat || !dest.lng) {
+    if (!toMapCoordinate(dest.lat, dest.lng)) {
       return;
+    }
+    if (rideStatus === 'ACCEPTED') {
+      try {
+        setLoading(true);
+        const response = await api.post(
+          `/bookings/${resolvedBookingId}/en-route`,
+        );
+        setBooking(response.data);
+        setRideStatus('RIDER_EN_ROUTE');
+      } catch (error) {
+        showFluxAlert({
+          title: 'Navigation Error',
+          message:
+            'We could not update the ride status. Check your connection and try again.',
+          variant: 'error',
+        });
+        return;
+      } finally {
+        setLoading(false);
+      }
     }
     const url =
       Platform.OS === 'ios'
@@ -281,31 +342,50 @@ const RideTrackingScreen = () => {
 
   const handleCancelRide = () => {
     if (rideStatus === 'IN_PROGRESS') {
-      Alert.alert(
-        'Cannot Cancel',
-        'Cannot cancel a ride that is already in progress.',
-      );
+      showFluxAlert({
+        title: 'Trip In Progress',
+        message: 'Cannot cancel a ride that has already started.',
+        variant: 'warning',
+      });
       return;
     }
-    Alert.alert('Cancel Ride', 'Are you sure you want to cancel this ride?', [
-      {text: 'No', style: 'cancel'},
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.post(`/bookings/${resolvedBookingId}/cancel`, null, {
-              params: {reason: 'Rider cancelled', byUser: false},
-            });
-            Alert.alert('Cancelled', 'Ride cancelled.', [
-              {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-            ]);
-          } catch (e) {
-            Alert.alert('Error', 'Failed to cancel ride.');
-          }
+    showFluxAlert({
+      title: 'Cancel Ride?',
+      message: 'Are you sure you want to cancel this passenger pickup?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Ride', style: 'cancel'},
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.post(`/bookings/${resolvedBookingId}/cancel`, null, {
+                params: {reason: 'Rider cancelled', byUser: false},
+              });
+              stopLocationTracking();
+              showFluxAlert({
+                title: 'Ride Cancelled',
+                message: 'The passenger has been notified.',
+                variant: 'info',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message: 'Failed to cancel ride. Please try again.',
+                variant: 'error',
+              });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleArrived = async () => {
@@ -316,12 +396,17 @@ const RideTrackingScreen = () => {
       );
       setRideStatus('RIDER_ARRIVED');
       setBooking(response.data);
-      Alert.alert('Success', 'User has been notified. OTP generated.');
+      showFluxAlert({
+        title: 'Arrival Confirmed',
+        message: 'Passenger has been notified. Ask them for the 4-digit OTP.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to mark arrival',
-      );
+      showFluxAlert({
+        title: 'Update Failed',
+        message: error.response?.data?.message || 'Failed to mark arrival',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -329,7 +414,11 @@ const RideTrackingScreen = () => {
 
   const handleVerifyOtp = async () => {
     if (otp.length !== 4) {
-      Alert.alert('Invalid OTP', 'Please enter the 4-digit OTP');
+      showFluxAlert({
+        title: 'Invalid OTP',
+        message: 'Please enter the 4-digit boarding OTP from the passenger.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -345,40 +434,62 @@ const RideTrackingScreen = () => {
       setRideStatus('IN_PROGRESS');
       setBooking(response.data);
       setOtp('');
-      Alert.alert('Ride Started', 'Navigate to drop location');
+      showFluxAlert({
+        title: 'Trip Started',
+        message: 'OTP verified. Navigate safely to the drop location.',
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Invalid OTP',
-        error.response?.data?.message || 'Please check the OTP and try again',
-      );
+      showFluxAlert({
+        title: 'Incorrect OTP',
+        message:
+          error.response?.data?.message || 'Please check the OTP and try again',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
   };
 
   const handleCompleteRide = async () => {
-    Alert.alert('Complete Ride', 'Have you reached the drop location?', [
-      {text: 'Cancel', style: 'cancel'},
-      {
-        text: 'Complete',
-        onPress: async () => {
-          try {
-            setLoading(true);
-            await api.post(`/bookings/${resolvedBookingId}/complete`);
-            Alert.alert('Success', 'Ride completed successfully!', [
-              {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-            ]);
-          } catch (error: any) {
-            Alert.alert(
-              'Error',
-              error.response?.data?.message || 'Failed to complete ride',
-            );
-          } finally {
-            setLoading(false);
-          }
+    showFluxAlert({
+      title: 'Complete Ride?',
+      message: 'Confirm that you have dropped the passenger at their destination.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Not Yet', style: 'cancel'},
+        {
+          text: 'Complete Trip',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              await api.post(`/bookings/${resolvedBookingId}/complete`);
+              stopLocationTracking();
+              showFluxAlert({
+                title: 'Trip Completed!',
+                message: 'Awesome work! Fare has been added to your earnings.',
+                variant: 'success',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch (error: any) {
+              showFluxAlert({
+                title: 'Completion Failed',
+                message:
+                  error.response?.data?.message || 'Failed to complete ride',
+                variant: 'error',
+              });
+            } finally {
+              setLoading(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleCallUser = () => {
@@ -399,9 +510,8 @@ const RideTrackingScreen = () => {
 
   return (
     <View style={styles.container}>
-      <MapView
+      <ReliableMapView
         ref={mapRef}
-        provider={PROVIDER_DEFAULT}
         style={styles.map}
         initialRegion={{
           ...currentLocation,
@@ -409,12 +519,6 @@ const RideTrackingScreen = () => {
           longitudeDelta: 0.05,
         }}
         showsMyLocationButton={false}>
-        <UrlTile
-          urlTemplate="https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-          maximumZ={19}
-          flipY={false}
-          zIndex={-1}
-        />
         <ApproachingVehicleMarker
           coordinate={currentLocation}
           vehicleId={normalizeVehicleId(
@@ -427,14 +531,10 @@ const RideTrackingScreen = () => {
           rideStatus === 'RIDER_ARRIVED') && (
           <UserLocationMarker
             coordinate={{
-              latitude: asCoordinate(
+              ...(toMapCoordinate(
                 booking.pickupLatitude,
-                currentLocation.latitude,
-              ),
-              longitude: asCoordinate(
                 booking.pickupLongitude,
-                currentLocation.longitude,
-              ),
+              ) || currentLocation),
             }}
           />
         )}
@@ -442,14 +542,10 @@ const RideTrackingScreen = () => {
         {rideStatus === 'IN_PROGRESS' && (
           <Marker
             coordinate={{
-              latitude: asCoordinate(
+              ...(toMapCoordinate(
                 booking.dropLatitude,
-                currentLocation.latitude,
-              ),
-              longitude: asCoordinate(
                 booking.dropLongitude,
-                currentLocation.longitude,
-              ),
+              ) || currentLocation),
             }}
             title="Drop Location">
             <View style={styles.dropMarker}>
@@ -465,7 +561,7 @@ const RideTrackingScreen = () => {
             strokeColor={colors.accent}
           />
         )}
-      </MapView>
+      </ReliableMapView>
 
       <ScrollView
         style={[styles.bottomSheet, {maxHeight: windowHeight * 0.64}]}
@@ -475,11 +571,16 @@ const RideTrackingScreen = () => {
         ]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.statusBadge}>
-          <View
-            style={[styles.statusDot, {backgroundColor: getStatusColor()}]}
+          <PulseDot
+            color={getStatusColor()}
+            size={8}
+            style={{marginRight: 9}}
           />
           <Text style={styles.statusText}>{getStatusText()}</Text>
         </View>
+        <Text style={styles.connectionText}>
+          {realtimeConnected ? 'Live updates connected' : 'Reconnecting · periodic sync active'}
+        </Text>
 
         <View style={styles.userCard}>
           <CardGradient radius={20} />
@@ -544,19 +645,22 @@ const RideTrackingScreen = () => {
         </View>
 
         {/* 3D Navigation Button */}
-        <TouchableOpacity style={styles.navBtn} onPress={handleOpenNavigation}>
+        <AnimatedPressable
+          style={styles.navBtn}
+          onPress={handleOpenNavigation}
+          disabled={loading}>
           <Navigation size={18} color={colors.onAccent} />
           <Text style={styles.navBtnText}>Open Navigation</Text>
-        </TouchableOpacity>
+        </AnimatedPressable>
 
         {(rideStatus === 'ACCEPTED' || rideStatus === 'RIDER_EN_ROUTE') && (
-          <TouchableOpacity
-            style={[styles.actionBtn, {backgroundColor: '#10B981'}]}
+          <AnimatedPressable
+            style={[styles.actionBtn, {backgroundColor: colors.success}]}
             onPress={handleArrived}
             disabled={loading}>
             <CheckCircle size={20} color="white" />
             <Text style={styles.actionBtnText}>I've Arrived</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         )}
 
         {rideStatus === 'RIDER_ARRIVED' && (
@@ -618,6 +722,7 @@ const RideTrackingScreen = () => {
   function getStatusColor() {
     switch (rideStatus) {
       case 'ACCEPTED':
+      case 'RIDER_EN_ROUTE':
         return '#3B82F6';
       case 'RIDER_ARRIVED':
         return '#F59E0B';
@@ -648,7 +753,7 @@ const RideTrackingScreen = () => {
   }
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -756,6 +861,14 @@ const styles = StyleSheet.create({
     color: colors.text,
     textTransform: 'uppercase',
     letterSpacing: 1,
+  },
+  connectionText: {
+    color: colors.textMute,
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: -8,
+    marginBottom: 14,
   },
   userCard: {
     flexDirection: 'row',
@@ -956,6 +1069,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.success,
   },
-});
+});;
 
 export default RideTrackingScreen;

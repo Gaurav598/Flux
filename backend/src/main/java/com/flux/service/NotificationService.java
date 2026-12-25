@@ -7,30 +7,51 @@ import com.flux.model.entity.User;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
+import com.flux.repository.BookingRepository;
 import com.flux.repository.NotificationRepository;
 import com.flux.repository.RiderRepository;
 import com.flux.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
 
 @Service
-@RequiredArgsConstructor
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository notificationRepository;
+    private final BookingRepository bookingRepository;
     private final UserService userService;
     private final UserRepository userRepository;
     private final RiderRepository riderRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final FirebaseMessaging firebaseMessaging;
+
+    @Autowired
+    public NotificationService(
+            NotificationRepository notificationRepository,
+            BookingRepository bookingRepository,
+            UserService userService,
+            UserRepository userRepository,
+            RiderRepository riderRepository,
+            SimpMessagingTemplate messagingTemplate,
+            @Nullable FirebaseMessaging firebaseMessaging) {
+        this.notificationRepository = notificationRepository;
+        this.bookingRepository = bookingRepository;
+        this.userService = userService;
+        this.userRepository = userRepository;
+        this.riderRepository = riderRepository;
+        this.messagingTemplate = messagingTemplate;
+        this.firebaseMessaging = firebaseMessaging;
+    }
 
     @Transactional
     public Notification createNotification(Long userId, String title, String message, 
@@ -44,15 +65,18 @@ public class NotificationService {
         notification.setType(type);
 
         if (bookingId != null) {
-            Booking booking = new Booking();
-            booking.setId(bookingId);
+            Booking booking = bookingRepository.findById(bookingId).orElse(null);
             notification.setBooking(booking);
         }
 
         Notification savedNotification = notificationRepository.save(notification);
         
         // 1. Send via WebSocket (In-app)
-        messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", savedNotification);
+        try {
+            messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", savedNotification);
+        } catch (RuntimeException ex) {
+            log.warn("WebSocket notification delivery failed for user {}: {}", userId, ex.getMessage());
+        }
         
         // 2. Send via Firebase Cloud Messaging (Push Notification for background/killed state)
         sendPushNotification(user, savedNotification);
@@ -62,6 +86,10 @@ public class NotificationService {
     }
 
     private void sendPushNotification(User user, Notification notification) {
+        if (firebaseMessaging == null) {
+            log.debug("Firebase is not configured; skipping FCM push notification for user {}", user.getId());
+            return;
+        }
         try {
             String fcmToken = user.getFcmToken();
             if (fcmToken == null || fcmToken.isBlank()) {
@@ -145,9 +173,12 @@ public class NotificationService {
     }
 
     @Transactional
-    public void markAsRead(Long notificationId) {
+    public void markAsRead(Long notificationId, Long actorUserId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new RuntimeException("Notification not found"));
+        if (!notification.getUser().getId().equals(actorUserId)) {
+            throw new AccessDeniedException("You cannot modify another user's notification");
+        }
         
         notification.setIsRead(true);
         notificationRepository.save(notification);

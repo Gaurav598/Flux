@@ -1,24 +1,28 @@
 import React, {useState, useEffect, useRef, useCallback} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   TextInput,
-  SafeAreaView,
   ActivityIndicator,
   StyleSheet,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
-import MapView, {Marker, PROVIDER_DEFAULT, Polyline, UrlTile} from 'react-native-maps';
-import {
-  colors,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../theme';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import MapView, {Marker, Polyline} from 'react-native-maps';
+import ReliableMapView from '../components/ReliableMapView';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
-import {setAvailableBookings, addBid} from '../store/slices/riderSlice';
+import {
+  setAvailableBookings,
+  addBid,
+  removeAvailableBooking,
+  setActiveBooking,
+} from '../store/slices/riderSlice';
 import api from '../config/api';
 import {
   getCurrentLocation as fetchCurrentLocation,
@@ -27,7 +31,6 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   MapPin,
-  ChevronRight,
   ArrowLeft,
   X,
   User,
@@ -35,50 +38,77 @@ import {
 } from 'lucide-react-native';
 import {Image} from 'react-native';
 import CardGradient from '../components/CardGradient';
+import {AnimatedPressable} from '../components/MotionPrimitives';
+import {showFluxAlert} from '../context/AlertContext';
+import {
+  DEFAULT_MAP_COORDINATE,
+  isInsideIndiaServiceArea,
+  toMapCoordinate,
+} from '../utils/mapCoordinates';
+
+const parseServerTimeMs = (value?: string | null): number | null => {
+  if (!value) {
+    return null;
+  }
+  const trimmed = String(value).trim();
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const parsed = Date.parse(hasZone ? trimmed : `${trimmed}Z`);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const formatRemaining = (ms: number): string => {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
 
 const AvailableBookingsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
+  const {height: windowHeight} = useWindowDimensions();
   const [loading, setLoading] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [bidAmount, setBidAmount] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [currentLocation, setCurrentLocation] = useState<{
     latitude: number;
     longitude: number;
   } | null>(null);
-  const {availableBookings} = useSelector(
+  const {availableBookings, myBids} = useSelector(
     (state: RootState) => state.rider,
   ) as any;
   const mapRef = useRef<MapView>(null);
+  const requestSequence = useRef(0);
+  const actionInFlight = useRef(false);
+  const currentLocationRef = useRef(currentLocation);
+  const myBidsRef = useRef(myBids);
+
+  useEffect(() => {
+    myBidsRef.current = myBids;
+  }, [myBids]);
 
   const currentBooking = availableBookings[currentIndex] ?? null;
 
-  const isValidCoordinate = (value: unknown) => {
-    const num = Number(value);
-    return Number.isFinite(num) && Math.abs(num) <= 180;
-  };
-
-
-  useEffect(() => {
-    if (availableBookings.length > 0 && currentIndex >= availableBookings.length) {
-      setCurrentIndex(availableBookings.length - 1);
-    } else if (availableBookings.length === 0 && currentIndex !== 0) {
-      setCurrentIndex(0);
-    }
-  }, [availableBookings.length, currentIndex]);
-
   const fetchAvailableBookings = useCallback(
-    async (lat?: number, lng?: number) => {
-      const latitude = lat || currentLocation?.latitude || 28.6139;
-      const longitude = lng || currentLocation?.longitude || 77.209;
+    async (lat?: number, lng?: number, silent = false) => {
+      const requestId = ++requestSequence.current;
+      const searchCenter =
+        toMapCoordinate(lat, lng) ||
+        currentLocationRef.current ||
+        DEFAULT_MAP_COORDINATE;
 
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       try {
         const response = await api.get('/bookings/available', {
           params: {
-            latitude,
-            longitude,
-            radius: 10.0,
+            latitude: searchCenter.latitude,
+            longitude: searchCenter.longitude,
+            radius: 15.0,
           },
         });
 
@@ -86,19 +116,24 @@ const AvailableBookingsScreen = ({navigation}: any) => {
           ? response.data
           : response.data?.data || [];
 
+        const now = Date.now();
         const bookings = rawBookings
           .map((booking: any) => {
-            const pickupLatitude = Number(booking.pickupLatitude);
-            const pickupLongitude = Number(booking.pickupLongitude);
-            const dropLatitude = Number(booking.dropLatitude);
-            const dropLongitude = Number(booking.dropLongitude);
-
-            if (
-              !isValidCoordinate(pickupLatitude) ||
-              !isValidCoordinate(pickupLongitude) ||
-              !isValidCoordinate(dropLatitude) ||
-              !isValidCoordinate(dropLongitude)
-            ) {
+            const pickup = toMapCoordinate(
+              booking.pickupLatitude,
+              booking.pickupLongitude,
+            );
+            const drop = toMapCoordinate(
+              booking.dropLatitude,
+              booking.dropLongitude,
+            );
+            if (!pickup || !drop) {
+              return null;
+            }
+            const endTimeRaw =
+              booking.biddingEndTimeUtc ?? booking.biddingEndTime ?? null;
+            const endTimeMs = parseServerTimeMs(endTimeRaw);
+            if (endTimeMs !== null && endTimeMs <= now) {
               return null;
             }
 
@@ -109,19 +144,18 @@ const AvailableBookingsScreen = ({navigation}: any) => {
               status: booking.status?.toLowerCase() || 'bidding',
               pickupLocation: {
                 address: booking.pickupAddress || 'Pickup location',
-                latitude: pickupLatitude,
-                longitude: pickupLongitude,
+                ...pickup,
               },
               dropLocation: {
                 address: booking.dropAddress || 'Drop location',
-                latitude: dropLatitude,
-                longitude: dropLongitude,
+                ...drop,
               },
               description:
                 booking.errandDescription || booking.parcelDescription,
               estimatedFare: booking.estimatedFare || 100,
               userAmount:
                 booking.userEnteredAmount || booking.estimatedFare || 100,
+              biddingEndTime: endTimeRaw,
               user: {
                 id: String(booking.user?.id || ''),
                 name: booking.user?.fullName || 'User',
@@ -133,29 +167,60 @@ const AvailableBookingsScreen = ({navigation}: any) => {
           })
           .filter(Boolean);
 
-        dispatch(setAvailableBookings(bookings));
+        if (requestId !== requestSequence.current) {
+          return;
+        }
+        const submittedBookingIds = new Set(
+          (myBidsRef.current || []).map((bid: any) =>
+            String(bid.bookingId || bid.booking?.id || ''),
+          ),
+        );
+        dispatch(
+          setAvailableBookings(
+            bookings.filter(
+              (booking: any) => !submittedBookingIds.has(String(booking.id)),
+            ),
+          ),
+        );
+        if (!silent) {
+          setCurrentIndex(0);
+        }
       } catch (error: any) {
         console.log('Error fetching bookings:', error);
-        Alert.alert(
-          'Error',
-          error.response?.data?.message || 'Failed to fetch available bookings',
-        );
+        if (!silent) {
+          showFluxAlert({
+            title: 'Sync Error',
+            message:
+              error.response?.data?.message || 'Failed to fetch available bookings',
+            variant: 'error',
+          });
+        }
       } finally {
-        setLoading(false);
+        if (!silent && requestId === requestSequence.current) {
+          setLoading(false);
+        }
       }
     },
-    [currentLocation?.latitude, currentLocation?.longitude, dispatch],
+    [dispatch],
   );
 
   const getCurrentLocation = useCallback(async () => {
     try {
-      const position = await fetchCurrentLocation();
-      const {latitude, longitude} = position;
+      const rawPos = await fetchCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawPos.latitude,
+        rawPos.longitude,
+      );
+      const {latitude, longitude} = inIndia ? rawPos : DEFAULT_MAP_COORDINATE;
+      currentLocationRef.current = {latitude, longitude};
       setCurrentLocation({latitude, longitude});
       await fetchAvailableBookings(latitude, longitude);
     } catch (error) {
       console.log('Location Error:', error);
-      await fetchAvailableBookings(28.6139, 77.209);
+      await fetchAvailableBookings(
+        DEFAULT_MAP_COORDINATE.latitude,
+        DEFAULT_MAP_COORDINATE.longitude,
+      );
     }
   }, [fetchAvailableBookings]);
 
@@ -165,11 +230,46 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       if (granted) {
         await getCurrentLocation();
       } else {
-        await fetchAvailableBookings(28.6139, 77.209);
+        await fetchAvailableBookings(
+          DEFAULT_MAP_COORDINATE.latitude,
+          DEFAULT_MAP_COORDINATE.longitude,
+        );
       }
     };
     void initialize();
+    return () => {
+      requestSequence.current += 1;
+    };
   }, [fetchAvailableBookings, getCurrentLocation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchAvailableBookings(undefined, undefined, true);
+      const poll = setInterval(() => {
+        void fetchAvailableBookings(undefined, undefined, true);
+      }, 5000);
+      return () => clearInterval(poll);
+    }, [fetchAvailableBookings]),
+  );
+
+  useEffect(() => {
+    const clock = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      const expiredIds = availableBookings
+        .filter((b: any) => {
+          const endMs = parseServerTimeMs(b?.biddingEndTime);
+          return endMs !== null && endMs <= now;
+        })
+        .map((b: any) => String(b.id));
+      expiredIds.forEach((id: string) => dispatch(removeAvailableBooking(id)));
+    }, 1000);
+    return () => clearInterval(clock);
+  }, [availableBookings, dispatch]);
+
+  useEffect(() => {
+    setBidAmount('');
+  }, [currentBooking?.id]);
 
   useEffect(() => {
     if (currentBooking && mapRef.current) {
@@ -206,13 +306,24 @@ const AvailableBookingsScreen = ({navigation}: any) => {
   }, [availableBookings.length, currentIndex]);
 
   const handlePlaceBid = async () => {
+    if (actionInFlight.current) {
+      return;
+    }
     if (!currentBooking) {
-      Alert.alert('Wait', 'Refreshing booking details. Please try again.');
+      showFluxAlert({
+        title: 'Refreshing',
+        message: 'Refreshing booking details. Please try again in a moment.',
+        variant: 'info',
+      });
       return;
     }
 
     if (!bidAmount || parseFloat(bidAmount) <= 0) {
-      Alert.alert('Error', 'Please enter a valid bid amount');
+      showFluxAlert({
+        title: 'Invalid Bid',
+        message: 'Please enter a valid bid amount in ₹.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -220,14 +331,16 @@ const AvailableBookingsScreen = ({navigation}: any) => {
     const maxAllowed = currentBooking.userAmount + 80;
 
     if (amount > maxAllowed) {
-      Alert.alert(
-        'Limit Exceeded',
-        `You can bid at most ₹80 more than user's price (Max: ₹${maxAllowed})`,
-      );
+      showFluxAlert({
+        title: 'Bid Limit Exceeded',
+        message: `You can bid at most ₹80 above the passenger's price (Max: ₹${maxAllowed}).`,
+        variant: 'warning',
+      });
       return;
     }
 
     try {
+      actionInFlight.current = true;
       setLoading(true);
       const response = await api.post('/bids', null, {
         params: {
@@ -236,33 +349,81 @@ const AvailableBookingsScreen = ({navigation}: any) => {
         },
       });
 
-      dispatch(addBid(response.data));
-      Alert.alert('Success', 'Bid placed successfully!');
-      setBidAmount('');
-    } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to place bid',
+      dispatch(
+        addBid({
+          ...response.data,
+          id: String(response.data.id),
+          bookingId: String(response.data.booking?.id || currentBooking.id),
+          amount: Number(response.data.bidAmount || amount),
+        }),
       );
+      dispatch(removeAvailableBooking(String(currentBooking.id)));
+      showFluxAlert({
+        title: 'Bid Sent',
+        message: `Your ₹${amount} offer was sent to ${currentBooking.user.name}.`,
+        variant: 'success',
+      });
+      setBidAmount('');
+      handleNext();
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Failed to place bid';
+      const lower = String(message).toLowerCase();
+      if (
+        lower.includes('expired') ||
+        lower.includes('no longer available') ||
+        lower.includes('another rider')
+      ) {
+        dispatch(removeAvailableBooking(String(currentBooking.id)));
+        void fetchAvailableBookings(undefined, undefined, true);
+      }
+      showFluxAlert({
+        title: 'Bid Failed',
+        message,
+        variant: 'error',
+      });
     } finally {
+      actionInFlight.current = false;
       setLoading(false);
     }
   };
 
   const handleAcceptUserPrice = async () => {
-    if (!currentBooking) return;
+    if (!currentBooking || actionInFlight.current) {
+      return;
+    }
     try {
+      actionInFlight.current = true;
       setLoading(true);
       const response = await api.post(`/bookings/${currentBooking.id}/accept-user-price`);
-      Alert.alert('Success', 'You have accepted this ride!');
-      dispatch(setAvailableBookings([]));
-      (navigation as any).replace('RideTracking', { bookingId: currentBooking.id });
+      showFluxAlert({
+        title: 'Ride Accepted',
+        message: 'Navigating to live pickup tracking.',
+        variant: 'success',
+      });
+      dispatch(setActiveBooking(response.data));
+      dispatch(removeAvailableBooking(String(currentBooking.id)));
+      navigation.replace('RideTracking', {
+        booking: response.data,
+        bookingId: Number(response.data.id),
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to accept booking',
-      );
+      const message = error.response?.data?.message || 'Failed to accept booking';
+      const lower = String(message).toLowerCase();
+      if (
+        lower.includes('expired') ||
+        lower.includes('no longer available') ||
+        lower.includes('another rider')
+      ) {
+        dispatch(removeAvailableBooking(String(currentBooking.id)));
+        void fetchAvailableBookings(undefined, undefined, true);
+      }
+      showFluxAlert({
+        title: 'Unable to Accept',
+        message,
+        variant: 'error',
+      });
     } finally {
+      actionInFlight.current = false;
       setLoading(false);
     }
   };
@@ -310,7 +471,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             style={styles.backBtn}>
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
@@ -343,7 +504,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             style={styles.backBtn}>
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
@@ -361,13 +522,15 @@ const AvailableBookingsScreen = ({navigation}: any) => {
     currentBooking.type,
     currentBooking.vehicleType,
   );
+  const currentEndTimeMs = parseServerTimeMs(currentBooking.biddingEndTime);
+  const currentRemainingMs =
+    currentEndTimeMs !== null ? Math.max(0, currentEndTimeMs - nowMs) : null;
 
   return (
     <View style={styles.container}>
       {/* Map Background */}
-      <MapView
+      <ReliableMapView
         ref={mapRef}
-        provider={PROVIDER_DEFAULT}
         style={styles.map}
         initialRegion={{
           latitude: currentBooking.pickupLocation.latitude,
@@ -375,13 +538,6 @@ const AvailableBookingsScreen = ({navigation}: any) => {
           latitudeDelta: 0.05,
           longitudeDelta: 0.05,
         }}>
-        {/* CartoDB Dark Matter tiles — no API key required */}
-        <UrlTile
-          urlTemplate="https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-          maximumZ={19}
-          flipY={false}
-          zIndex={-1}
-        />
         <Polyline
           coordinates={[
             {
@@ -415,12 +571,12 @@ const AvailableBookingsScreen = ({navigation}: any) => {
             <MapPin size={20} color="white" />
           </View>
         </Marker>
-      </MapView>
+      </ReliableMapView>
 
       {/* Header Overlay */}
       <View style={[styles.headerOverlay, {paddingTop: insets.top + 8}]}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           style={styles.backBtnOverlay}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>
@@ -437,7 +593,11 @@ const AvailableBookingsScreen = ({navigation}: any) => {
           styles.cardContainer,
           {paddingBottom: Math.max(insets.bottom + 84, 96)},
         ]}>
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            {maxHeight: Math.min(520, Math.max(320, windowHeight * 0.58))},
+          ]}>
           <CardGradient radius={24} />
           <ScrollView
             style={styles.cardScroll}
@@ -456,6 +616,24 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                 <Text style={styles.serviceLabel}>{serviceInfo.label}</Text>
               </View>
               <View style={styles.userContainer}>
+                {currentRemainingMs !== null ? (
+                  <View
+                    style={[
+                      styles.countdownPill,
+                      currentRemainingMs <= 30_000 && {
+                        backgroundColor: 'rgba(239,68,68,0.18)',
+                        borderColor: colors.danger,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.countdownText,
+                        currentRemainingMs <= 30_000 && {color: colors.danger},
+                      ]}>
+                      {formatRemaining(currentRemainingMs)}
+                    </Text>
+                  </View>
+                ) : null}
                 <User size={16} color={colors.textSub} />
                 <Text style={styles.userName}>{currentBooking.user.name}</Text>
                 <Text style={styles.userRating}>
@@ -523,6 +701,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                     value={bidAmount}
                     onChangeText={setBidAmount}
                     placeholder={String(currentBooking.userAmount)}
+                    placeholderTextColor={colors.textMute}
                     keyboardType="numeric"
                   />
                 </View>
@@ -530,12 +709,12 @@ const AvailableBookingsScreen = ({navigation}: any) => {
             </View>
 
             <View style={styles.actionRow}>
-              <TouchableOpacity style={styles.skipBtn} onPress={handleSkip}>
-                <X size={24} color={colors.textSub} />
+              <AnimatedPressable style={styles.skipBtn} onPress={handleSkip}>
+                <X size={20} color={colors.textSub} />
                 <Text style={styles.skipText}>Skip</Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
               
-              <TouchableOpacity
+              <AnimatedPressable
                 style={styles.acceptBtn}
                 onPress={handleAcceptUserPrice}
                 disabled={loading}>
@@ -544,9 +723,9 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                 ) : (
                   <Text style={styles.acceptBtnText}>Accept ₹{currentBooking.userAmount}</Text>
                 )}
-              </TouchableOpacity>
+              </AnimatedPressable>
 
-              <TouchableOpacity
+              <AnimatedPressable
                 style={styles.bidBtn}
                 onPress={handlePlaceBid}
                 disabled={loading}>
@@ -555,7 +734,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
                 ) : (
                   <Text style={styles.bidBtnText}>Bid</Text>
                 )}
-              </TouchableOpacity>
+              </AnimatedPressable>
             </View>
           </ScrollView>
         </View>
@@ -564,7 +743,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -654,7 +833,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 24,
     padding: 18,
-    maxHeight: 440,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: -4},
     shadowOpacity: 0.4,
@@ -662,23 +840,39 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   cardScroll: {
-    maxHeight: 600,
+    flexShrink: 1,
   },
   cardScrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 6,
   },
   bidInputContainer: {
     flex: 1,
-    marginLeft: 16,
+    marginTop: 12,
   },
   bidInputWrapper: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     borderRadius: 16,
     paddingHorizontal: 16,
-    height: 56,
+    height: 52,
+  },
+  countdownPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    marginRight: 8,
+  },
+  countdownText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.accent,
   },
   rupeeSymbol: {
     fontSize: 18,
@@ -695,9 +889,11 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   serviceTag: {
     flexDirection: 'row',
@@ -954,6 +1150,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+});;
 
 export default AvailableBookingsScreen;

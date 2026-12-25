@@ -11,10 +11,21 @@ export interface PlaceResult {
   type?: 'work' | 'transit' | 'airport' | 'area';
 }
 
+const hasLocationIqKey = () => Boolean(LOCATION_IQ_API_KEY?.trim());
+const reverseGeocodeCache = new Map<string, string>();
+
+const isTransientNetworkOrRateError = (error: any): boolean => {
+  const status = error?.response?.status;
+  return !status || status === 404 || status === 429 || status >= 500;
+};
+
 export const searchPlaces = async (
   query: string,
   location?: {latitude: number; longitude: number},
 ): Promise<PlaceResult[]> => {
+  if (!hasLocationIqKey() || !query.trim()) {
+    return [];
+  }
   try {
     const params: any = {
       q: query,
@@ -34,19 +45,37 @@ export const searchPlaces = async (
     );
 
     if (response.data && Array.isArray(response.data)) {
-      return response.data.map((place: any) => ({
-        id: place.place_id,
-        name: place.address?.name || place.display_name.split(',')[0],
-        address: place.display_place || place.display_name,
-        latitude: parseFloat(place.lat),
-        longitude: parseFloat(place.lon),
-        type: place.class === 'highway' ? 'transit' : 'area',
-      }));
+      const seen = new Set<string>();
+      const results: PlaceResult[] = [];
+      response.data.forEach((place: any, index: number) => {
+        const name =
+          place.address?.name ||
+          place.display_place ||
+          String(place.display_name || '').split(',')[0] ||
+          'Location';
+        const address = place.display_name || place.display_place || name;
+        const dedupeKey = `${name.trim().toLowerCase()}|${address.trim().toLowerCase()}`;
+        if (seen.has(dedupeKey)) {
+          return;
+        }
+        seen.add(dedupeKey);
+        results.push({
+          id: `${place.place_id || 'loc'}-${index}-${place.lat}-${place.lon}`,
+          name,
+          address,
+          latitude: parseFloat(place.lat),
+          longitude: parseFloat(place.lon),
+          type: place.class === 'highway' ? 'transit' : 'area',
+        });
+      });
+      return results;
     }
 
     return [];
-  } catch (error) {
-    console.error('Error searching places via LocationIQ:', error);
+  } catch (error: any) {
+    if (!isTransientNetworkOrRateError(error)) {
+      console.log('LocationIQ search unavailable:', error?.message || error);
+    }
     return [];
   }
 };
@@ -55,8 +84,6 @@ export const getPlaceDetails = async (): Promise<{
   latitude: number;
   longitude: number;
 } | null> => {
-  // LocationIQ autocomplete already returns latitude/longitude,
-  // so we don't necessarily need a separate details call in most cases.
   return null;
 };
 
@@ -64,6 +91,15 @@ export const reverseGeocode = async (
   latitude: number,
   longitude: number,
 ): Promise<string> => {
+  const fallback = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+  if (!hasLocationIqKey()) {
+    return fallback;
+  }
+  const cacheKey = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+  const cached = reverseGeocodeCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
   try {
     const response = await axios.get(
       'https://us1.locationiq.com/v1/reverse.php',
@@ -79,13 +115,16 @@ export const reverseGeocode = async (
     );
 
     if (response.data && response.data.display_name) {
+      reverseGeocodeCache.set(cacheKey, response.data.display_name);
       return response.data.display_name;
     }
 
-    return 'Unknown location';
-  } catch (error) {
-    console.error('Error reverse geocoding via LocationIQ:', error);
-    return 'Unknown location';
+    return fallback;
+  } catch (error: any) {
+    if (!isTransientNetworkOrRateError(error)) {
+      console.log('LocationIQ reverse geocode unavailable:', error?.message || error);
+    }
+    return fallback;
   }
 };
 
@@ -94,6 +133,9 @@ export const getNearbyPlaces = async (
   longitude: number,
   radius: number = 5000,
 ): Promise<PlaceResult[]> => {
+  if (!hasLocationIqKey()) {
+    return [];
+  }
   try {
     const response = await axios.get(
       'https://us1.locationiq.com/v1/nearby.php',
@@ -110,18 +152,38 @@ export const getNearbyPlaces = async (
     );
 
     if (response.data && Array.isArray(response.data)) {
-      return response.data.slice(0, 10).map((place: any) => ({
-        id: place.place_id,
-        name: place.name || place.display_name.split(',')[0],
-        address: place.display_name,
-        latitude: parseFloat(place.lat),
-        longitude: parseFloat(place.lon),
-      }));
+      const seen = new Set<string>();
+      const results: PlaceResult[] = [];
+      response.data.forEach((place: any, index: number) => {
+        if (results.length >= 10) {
+          return;
+        }
+        const name =
+          place.name ||
+          String(place.display_name || '').split(',')[0] ||
+          'Place';
+        const address = place.display_name || name;
+        const dedupeKey = `${name.trim().toLowerCase()}|${address.trim().toLowerCase()}`;
+        if (seen.has(dedupeKey)) {
+          return;
+        }
+        seen.add(dedupeKey);
+        results.push({
+          id: `${place.place_id || 'near'}-${index}-${place.lat}-${place.lon}`,
+          name,
+          address,
+          latitude: parseFloat(place.lat),
+          longitude: parseFloat(place.lon),
+        });
+      });
+      return results;
     }
 
     return [];
-  } catch (error) {
-    console.error('Error getting nearby places via LocationIQ:', error);
+  } catch (error: any) {
+    if (!isTransientNetworkOrRateError(error)) {
+      console.log('LocationIQ nearby places unavailable:', error?.message || error);
+    }
     return [];
   }
 };
