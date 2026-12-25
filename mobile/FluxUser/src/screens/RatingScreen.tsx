@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
   ScrollView,
   Animated,
   ActivityIndicator,
@@ -16,6 +15,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useSelector} from 'react-redux';
 import {RootState} from '../store';
 import api from '../config/api';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   Star,
   MessageSquare,
@@ -67,15 +67,21 @@ const RatingScreen = ({navigation, route}: any) => {
       return;
     }
     if (rating === 0) {
-      Alert.alert('Error', 'Please select a rating');
+      showFluxAlert({
+        title: 'Rating Required',
+        message: 'Please tap a star to rate your trip before submitting.',
+        variant: 'warning',
+      });
       return;
     }
 
     if (rating < 5 && !selectedReason && !comment) {
-      Alert.alert(
-        'Feedback Required',
-        'Please select a reason or add a comment for ratings below 5 stars',
-      );
+      showFluxAlert({
+        title: 'Feedback Required',
+        message:
+          'Please select a reason or add a short note for ratings below 5 stars.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -98,7 +104,11 @@ const RatingScreen = ({navigation, route}: any) => {
       }
       setSubmitted(true);
     } catch (error: any) {
-      Alert.alert('Error', safeErrorMessage(error, 'Failed to submit rating'));
+      showFluxAlert({
+        title: 'Submission Failed',
+        message: safeErrorMessage(error, 'Failed to submit rating'),
+        variant: 'error',
+      });
     } finally {
       submitInFlight.current = false;
       setSubmitting(false);

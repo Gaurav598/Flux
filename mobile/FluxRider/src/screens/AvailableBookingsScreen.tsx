@@ -4,12 +4,12 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  SafeAreaView,
   ActivityIndicator,
   StyleSheet,
   ScrollView,
   useWindowDimensions,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import MapView, {Marker, Polyline} from 'react-native-maps';
 import ReliableMapView from '../components/ReliableMapView';
 import {

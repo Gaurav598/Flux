@@ -5,13 +5,13 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ActivityIndicator,
-  SafeAreaView,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {ArrowLeft} from 'lucide-react-native';
 import api from '../config/api';
 import {colors} from '../theme';
+import {showFluxAlert} from '../context/AlertContext';
 
 const OTPEntryScreen = ({route, navigation}: any) => {
   const {bookingId} = route.params;
@@ -20,7 +20,11 @@ const OTPEntryScreen = ({route, navigation}: any) => {
 
   const handleVerifyOTP = async () => {
     if (otp.length !== 4) {
-      Alert.alert('Invalid OTP', 'Please enter a 4-digit OTP');
+      showFluxAlert({
+        title: 'Invalid OTP',
+        message: 'Please enter the 4-digit boarding OTP from the passenger.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -30,17 +34,24 @@ const OTPEntryScreen = ({route, navigation}: any) => {
         params: {otp},
       });
 
-      Alert.alert('Success', 'Ride started! Navigate to destination.', [
-        {
-          text: 'OK',
-          onPress: () => navigation.replace('RideTracking', {bookingId}),
-        },
-      ]);
+      showFluxAlert({
+        title: 'Trip Started',
+        message: 'OTP verified! Navigate safely to the destination.',
+        variant: 'success',
+        buttons: [
+          {
+            text: 'Open Tracking',
+            onPress: () => navigation.replace('RideTracking', {bookingId}),
+          },
+        ],
+      });
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Invalid OTP. Please try again.',
-      );
+      showFluxAlert({
+        title: 'Incorrect OTP',
+        message:
+          error.response?.data?.message || 'Invalid OTP. Please try again.',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }

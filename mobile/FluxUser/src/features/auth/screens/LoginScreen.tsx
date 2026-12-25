@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
 } from 'react-native';
@@ -26,11 +25,15 @@ import {
   REFRESH_TOKEN_KEY,
   USER_PROFILE_KEY,
 } from '../../../constants/storageKeys';
-import {ChevronLeft, Zap, ShieldCheck, ArrowRight} from 'lucide-react-native';
+import {ChevronLeft, ShieldCheck, ArrowRight} from 'lucide-react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {getFCMToken} from '../../../services/notificationService';
 import {colors} from '../../../theme';
 import {openPrivacyPolicy} from '../../../utils/legalLinks';
 import CardGradient from '../../../components/CardGradient';
+import FluxLogoMark, {
+  AmbientGlowBackdrop,
+} from '../../../components/FluxLogo';
 import {
   AnimatedPressable,
   FadeSlideIn,
@@ -189,9 +192,7 @@ const LoginScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Ambient Obsidian & Volt Glow Orbs */}
-      <View style={styles.ambientTop} pointerEvents="none" />
-      <View style={styles.ambientBottom} pointerEvents="none" />
+      <AmbientGlowBackdrop variant="user" />
 
       <KeyboardAvoidingView
         style={{flex: 1}}
@@ -212,13 +213,8 @@ const LoginScreen = () => {
           )}
 
           <FadeSlideIn delay={0} style={styles.brandHeader}>
-            <View style={styles.brandIconWrap}>
-              <Zap
-                size={26}
-                color={colors.onAccent}
-                fill={colors.onAccent}
-                strokeWidth={2.4}
-              />
+            <View style={styles.brandIconShadow}>
+              <FluxLogoMark size={52} variant="user" />
             </View>
             <View style={styles.brandPill}>
               <Text style={styles.brandPillText}>FLUX MOBILITY</Text>
@@ -377,24 +373,6 @@ const LoginScreen = () => {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
-  ambientTop: {
-    position: 'absolute',
-    top: -120,
-    right: -80,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: 'rgba(245, 183, 0, 0.11)',
-  },
-  ambientBottom: {
-    position: 'absolute',
-    bottom: -140,
-    left: -90,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(56, 189, 248, 0.08)',
-  },
   content: {
     flexGrow: 1,
     paddingHorizontal: 24,
@@ -422,16 +400,11 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 24,
   },
-  brandIconWrap: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandIconShadow: {
+    borderRadius: 14,
     shadowColor: colors.accent,
     shadowOffset: {width: 0, height: 8},
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.36,
     shadowRadius: 16,
     elevation: 10,
   },

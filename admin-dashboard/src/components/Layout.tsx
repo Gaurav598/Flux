@@ -4,11 +4,11 @@ import {
   Users,
   Car,
   FileText,
-  Zap,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
 import { logoutAdmin } from '../lib/api';
+import FluxLogo from './FluxLogo';
 
 export default function Layout() {
   const location = useLocation();
@@ -34,8 +34,8 @@ export default function Layout() {
       <aside className="relative z-10 w-64 flex-shrink-0 flex flex-col bg-ink-900/90 backdrop-blur-2xl border-r border-white/[0.07]">
         <div className="px-6 py-6 border-b border-white/[0.06]">
           <div className="flex items-center gap-3.5">
-            <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-300 via-brand-400 to-brand-600 flex items-center justify-center shadow-glow">
-              <Zap size={20} className="text-ink-950 fill-ink-950" strokeWidth={2.6} />
+            <div className="relative rounded-2xl shadow-glow">
+              <FluxLogo size={40} />
             </div>
             <div>
               <div className="flex items-center gap-2">

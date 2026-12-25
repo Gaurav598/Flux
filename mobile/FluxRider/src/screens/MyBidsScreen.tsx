@@ -5,13 +5,13 @@ import {
   TouchableOpacity,
   FlatList,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
-  Alert,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   Clock,
   ChevronRight,
@@ -127,10 +127,12 @@ const MyBidsScreen = ({navigation}: any) => {
           if (isActiveAccepted) {
             navigation.navigate('RideTracking', {bookingId: item.booking.id});
           } else if (item.status === 'ACCEPTED') {
-            Alert.alert(
-              'Active ride in progress',
-              'Complete your current active ride before opening another accepted offer.',
-            );
+            showFluxAlert({
+              title: 'Active Ride in Progress',
+              message:
+                'Complete your current active ride before opening another accepted offer.',
+              variant: 'warning',
+            });
           }
         }}>
         <CardGradient radius={28} />

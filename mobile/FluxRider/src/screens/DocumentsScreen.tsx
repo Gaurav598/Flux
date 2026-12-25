@@ -4,16 +4,16 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
-  Alert,
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import api from '../config/api';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   ArrowLeft,
   FileText,
@@ -69,7 +69,11 @@ const DocumentsScreen = () => {
         },
       ]);
     } catch {
-      Alert.alert('Error', 'Failed to load documents');
+      showFluxAlert({
+        title: 'Load Failed',
+        message: 'Failed to load documents. Please pull to retry.',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -88,7 +92,11 @@ const DocumentsScreen = () => {
 
   const uploadDocumentFile = async (doc: any, fileAsset: any) => {
     if (!fileAsset?.uri) {
-      Alert.alert('Error', 'Failed to read selected file');
+      showFluxAlert({
+        title: 'Read Error',
+        message: 'Failed to read selected file.',
+        variant: 'error',
+      });
       return;
     }
 
@@ -118,9 +126,17 @@ const DocumentsScreen = () => {
         [doc.patchField]: uploadedUrl,
       });
       await fetchRiderProfile();
-      Alert.alert('Success', `${doc.label} uploaded successfully`);
+      showFluxAlert({
+        title: 'Uploaded',
+        message: `${doc.label} uploaded successfully.`,
+        variant: 'success',
+      });
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to update document');
+      showFluxAlert({
+        title: 'Upload Failed',
+        message: error.response?.data?.message || 'Failed to update document',
+        variant: 'error',
+      });
     } finally {
       setUploadingDocId(null);
     }
@@ -146,21 +162,34 @@ const DocumentsScreen = () => {
       }
       const asset = pickerResult.assets?.[0];
       if (!asset) {
-        Alert.alert('Error', 'No file selected');
+        showFluxAlert({
+          title: 'No File Selected',
+          message: 'Please select a clear photo of your document.',
+          variant: 'warning',
+        });
         return;
       }
       await uploadDocumentFile(doc, asset);
     } catch {
-      Alert.alert('Error', 'Failed to open file picker');
+      showFluxAlert({
+        title: 'Picker Error',
+        message: 'Failed to open camera or gallery.',
+        variant: 'error',
+      });
     }
   };
 
   const onSelectDocument = (doc: any) => {
-    Alert.alert('Upload Document', `Choose source for ${doc.label}`, [
-      {text: 'Camera', onPress: () => openPicker(doc, 'camera')},
-      {text: 'Gallery', onPress: () => openPicker(doc, 'gallery')},
-      {text: 'Cancel', style: 'cancel'},
-    ]);
+    showFluxAlert({
+      title: `Upload ${doc.label}`,
+      message: 'Choose where to capture or pick a clear photo of this document.',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Camera', onPress: () => openPicker(doc, 'camera')},
+        {text: 'Gallery', onPress: () => openPicker(doc, 'gallery')},
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    });
   };
 
   if (loading) {

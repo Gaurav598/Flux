@@ -5,13 +5,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   Linking,
-  SafeAreaView,
-  Alert,
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import MapView, {Polyline} from 'react-native-maps';
 import ReliableMapView from '../components/ReliableMapView';
+import {showFluxAlert} from '../context/AlertContext';
 import {
   Phone,
   MessageCircle,
@@ -82,13 +82,20 @@ const RiderApproachingScreen = ({route, navigation}: any) => {
         status === 'CANCELLED_BY_USER' ||
         status === 'NO_RIDERS_AVAILABLE'
       ) {
-        Alert.alert(
-          status === 'CANCELLED_BY_RIDER' ? 'Rider Cancelled' : 'Booking Cancelled',
-          status === 'CANCELLED_BY_RIDER'
-            ? 'The rider has cancelled this booking. You can create a new request from Home.'
-            : 'This booking is no longer active.',
-          [{text: 'OK', onPress: () => navigation.replace('Home')}],
-        );
+        showFluxAlert({
+          title:
+            status === 'CANCELLED_BY_RIDER'
+              ? 'Captain Cancelled'
+              : 'Booking Cancelled',
+          message:
+            status === 'CANCELLED_BY_RIDER'
+              ? 'Your captain cancelled this booking. You can create a new request from Home.'
+              : 'This booking is no longer active.',
+          variant: 'warning',
+          buttons: [
+            {text: 'Back to Home', onPress: () => navigation.replace('Home')},
+          ],
+        });
         return;
       }
 
@@ -210,7 +217,11 @@ const RiderApproachingScreen = ({route, navigation}: any) => {
     const phoneNumber =
       booking?.rider?.user?.mobileNumber || booking?.rider?.mobileNumber;
     if (!phoneNumber) {
-      Alert.alert('Error', 'Phone number not available');
+      showFluxAlert({
+        title: 'Phone Unavailable',
+        message: 'Captain phone number is not available yet.',
+        variant: 'warning',
+      });
       return;
     }
     Linking.openURL(`tel:${phoneNumber}`);
@@ -224,28 +235,40 @@ const RiderApproachingScreen = ({route, navigation}: any) => {
   };
 
   const handleCancelRide = () => {
-    Alert.alert('Cancel Ride', 'Are you sure you want to cancel this ride?', [
-      {text: 'No', style: 'cancel'},
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.post(`/bookings/${bookingId}/cancel`, null, {
-              params: {reason: 'User cancelled', byUser: true},
-            });
-            Alert.alert('Cancelled', 'Ride cancelled successfully.', [
-              {text: 'OK', onPress: () => navigation.replace('Home')},
-            ]);
-          } catch (cancelError: any) {
-            Alert.alert(
-              'Error',
-              cancelError.response?.data?.message || 'Failed to cancel ride',
-            );
-          }
+    showFluxAlert({
+      title: 'Cancel Ride?',
+      message: 'Are you sure you want to cancel this ride?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Ride', style: 'cancel'},
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.post(`/bookings/${bookingId}/cancel`, null, {
+                params: {reason: 'User cancelled', byUser: true},
+              });
+              showFluxAlert({
+                title: 'Cancelled',
+                message: 'Your ride has been cancelled successfully.',
+                variant: 'info',
+                buttons: [
+                  {text: 'Back to Home', onPress: () => navigation.replace('Home')},
+                ],
+              });
+            } catch (cancelError: any) {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message:
+                  cancelError.response?.data?.message || 'Failed to cancel ride',
+                variant: 'error',
+              });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   if (loading) {

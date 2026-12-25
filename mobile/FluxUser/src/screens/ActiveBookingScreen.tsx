@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
   Linking,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import MapView, {Marker, Polyline} from 'react-native-maps';
 import ReliableMapView from '../components/ReliableMapView';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
+import {showFluxAlert} from '../context/AlertContext';
 import {getDrivingRoute} from '../services/directionsService';
 import {
   Phone,
@@ -174,9 +174,14 @@ const ActiveBookingScreen = () => {
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
         }
-        Alert.alert('Ride Completed', 'Thank you for using FLUX!', [
-          {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-        ]);
+        showFluxAlert({
+          title: 'Ride Completed',
+          message: 'Thank you for riding with Flux!',
+          variant: 'success',
+          buttons: [
+            {text: 'Back to Home', onPress: () => (navigation as any).replace('Home')},
+          ],
+        });
       } else if (
         newBooking.status === 'CANCELLED_BY_RIDER' &&
         !cancelledHandled.current
@@ -185,16 +190,18 @@ const ActiveBookingScreen = () => {
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
         }
-        Alert.alert(
-          'Rider Cancelled',
-          'The rider has cancelled this booking. You can create a new request from Home.',
-          [
+        showFluxAlert({
+          title: 'Captain Cancelled',
+          message:
+            'Your captain cancelled this booking. You can create a new request from Home.',
+          variant: 'warning',
+          buttons: [
             {
-              text: 'OK',
+              text: 'Back to Home',
               onPress: () => (navigation as any).replace('Home'),
             },
           ],
-        );
+        });
       } else if (
         newBooking.status === 'CANCELLED_BY_USER' &&
         !cancelledHandled.current
@@ -379,31 +386,49 @@ const ActiveBookingScreen = () => {
 
   const handleCancelRide = () => {
     if (booking?.status === 'IN_PROGRESS') {
-      Alert.alert(
-        'Cannot Cancel',
-        'You cannot cancel a ride that is already in progress.',
-      );
+      showFluxAlert({
+        title: 'Trip in Progress',
+        message: 'You cannot cancel a ride that has already started.',
+        variant: 'warning',
+      });
       return;
     }
-    Alert.alert('Cancel Ride', 'Are you sure you want to cancel this ride?', [
-      {text: 'No', style: 'cancel'},
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.post(`/bookings/${bookingId}/cancel`, null, {
-              params: {reason: 'User cancelled', byUser: true},
-            });
-            Alert.alert('Ride Cancelled', 'Your ride has been cancelled.', [
-              {text: 'OK', onPress: () => (navigation as any).replace('Home')},
-            ]);
-          } catch (error) {
-            Alert.alert('Error', 'Failed to cancel. Please try again.');
-          }
+    showFluxAlert({
+      title: 'Cancel Ride?',
+      message: 'Are you sure you want to cancel this ride?',
+      variant: 'confirm',
+      buttons: [
+        {text: 'Keep Ride', style: 'cancel'},
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.post(`/bookings/${bookingId}/cancel`, null, {
+                params: {reason: 'User cancelled', byUser: true},
+              });
+              showFluxAlert({
+                title: 'Ride Cancelled',
+                message: 'Your ride has been cancelled.',
+                variant: 'info',
+                buttons: [
+                  {
+                    text: 'Back to Home',
+                    onPress: () => (navigation as any).replace('Home'),
+                  },
+                ],
+              });
+            } catch {
+              showFluxAlert({
+                title: 'Cancel Failed',
+                message: 'Failed to cancel. Please try again.',
+                variant: 'error',
+              });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const getStatusInfo = () => {

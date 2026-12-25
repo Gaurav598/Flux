@@ -6,10 +6,10 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
 } from 'react-native';
 import api from '../config/api';
 import {colors} from '../theme';
+import {showFluxAlert} from '../context/AlertContext';
 
 const BookingScreen = ({route, navigation}: any) => {
   const {serviceType} = route.params;
@@ -45,12 +45,20 @@ const BookingScreen = ({route, navigation}: any) => {
 
   const handleSubmit = async () => {
     if (!pickupAddress || !dropAddress) {
-      Alert.alert('Error', 'Please fill in pickup and drop locations');
+      showFluxAlert({
+        title: 'Missing Addresses',
+        message: 'Please fill in both pickup and drop locations.',
+        variant: 'warning',
+      });
       return;
     }
 
     if (serviceType === 'errand' && !description) {
-      Alert.alert('Error', 'Please describe the errand task');
+      showFluxAlert({
+        title: 'Task Required',
+        message: 'Please describe the errand task so captains can bid accurately.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -76,10 +84,11 @@ const BookingScreen = ({route, navigation}: any) => {
 
       navigation.navigate('BidSelection', {bookingId: booking.id});
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to create booking',
-      );
+      showFluxAlert({
+        title: 'Booking Failed',
+        message: error.response?.data?.message || 'Failed to create booking',
+        variant: 'error',
+      });
     } finally {
       setLoading(false);
     }

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { loginAdmin, isAuthenticated } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import {
-  Zap,
   Lock,
   User,
   AlertCircle,
@@ -13,6 +12,7 @@ import {
   EyeOff,
   ArrowRight,
 } from 'lucide-react';
+import FluxLogo from '../components/FluxLogo';
 
 const PRIVACY_POLICY_URL = 'https://gaurav598.github.io/PrivacyPolicy/';
 
@@ -78,8 +78,8 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-md animate-fade-up">
         {/* Brand header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-300 via-brand-400 to-brand-600 mb-4 shadow-glow">
-            <Zap className="w-8 h-8 text-ink-950 fill-ink-950" strokeWidth={2.4} />
+          <div className="inline-flex items-center justify-center rounded-2xl mb-4 shadow-glow">
+            <FluxLogo size={64} />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">
             FLUX <span className="text-brand-400">OS</span>

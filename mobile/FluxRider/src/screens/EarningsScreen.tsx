@@ -4,11 +4,11 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   RefreshControl,
   StyleSheet,
   Platform,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
 import {colors} from '../theme';
 import CardGradient from '../components/CardGradient';

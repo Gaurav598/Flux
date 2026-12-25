@@ -6,6 +6,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+            charts: ['recharts'],
+            ui: ['lucide-react', 'axios'],
+          },
+        },
+      },
+    },
     server: {
       port: 3001,
       proxy: {
