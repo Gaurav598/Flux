@@ -67,6 +67,7 @@ local.properties
 # Build artifacts
 build/
 *.jar
+!**/gradle/wrapper/gradle-wrapper.jar
 *.apk
 
 # Logs
