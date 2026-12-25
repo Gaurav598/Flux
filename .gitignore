@@ -51,10 +51,15 @@ mobile/FluxUser/android/app/build/
 mobile/FluxUser/android/app/.cxx/
 mobile/FluxUser/android/.gradle/
 mobile/FluxUser/android/build/
+mobile/FluxUser/android/app/src/debug/assets/
+mobile/FluxUser/android/app/src/debug/res/
 mobile/FluxRider/android/app/build/
 mobile/FluxRider/android/app/.cxx/
 mobile/FluxRider/android/.gradle/
 mobile/FluxRider/android/build/
+mobile/FluxRider/android/app/src/debug/assets/
+mobile/FluxRider/android/app/src/debug/res/
+*.android.bundle
 
 # Sensitive files
 .env
