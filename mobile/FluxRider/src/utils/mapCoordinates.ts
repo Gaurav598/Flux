@@ -10,6 +10,15 @@ export const DEFAULT_MAP_COORDINATE: MapCoordinate = {
 export const DEFAULT_LOCATION_LABEL =
   'Indira Gandhi International Airport, New Delhi';
 
+export const isInsideIndiaServiceArea = (
+  latitude: number,
+  longitude: number,
+): boolean =>
+  latitude >= 5.8 &&
+  latitude <= 37.8 &&
+  longitude >= 67.2 &&
+  longitude <= 98.4;
+
 const numberOrNull = (value: unknown): number | null => {
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;

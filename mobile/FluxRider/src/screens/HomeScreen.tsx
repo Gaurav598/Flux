@@ -31,7 +31,11 @@ import {
   requestLocationPermission,
 } from '../services/locationService';
 import {reverseGeocode} from '../services/placesService';
-import {DEFAULT_LOCATION_LABEL, DEFAULT_MAP_COORDINATE} from '../utils/mapCoordinates';
+import {
+  DEFAULT_LOCATION_LABEL,
+  DEFAULT_MAP_COORDINATE,
+  isInsideIndiaServiceArea,
+} from '../utils/mapCoordinates';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Bell,
@@ -137,25 +141,34 @@ const HomeScreen = ({navigation}: any) => {
   const getCurrentLocation = useCallback(async () => {
     try {
       setLocationLoading(true);
-      const position = await fetchCurrentLocation();
+      const rawPos = await fetchCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawPos.latitude,
+        rawPos.longitude,
+      );
+      const position = inIndia ? rawPos : DEFAULT_MAP_COORDINATE;
       const newLocation = {
         latitude: position.latitude,
         longitude: position.longitude,
-        latitudeDelta: 0.0122,
-        longitudeDelta: 0.0121,
+        latitudeDelta: 0.015,
+        longitudeDelta: 0.015,
       };
       setLocation(newLocation);
       setLocationAddress(
-        `${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)}`,
+        inIndia
+          ? `${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)}`
+          : DEFAULT_LOCATION_LABEL,
       );
       mapRef.current?.animateToRegion(newLocation, 800);
-      reverseGeocode(position.latitude, position.longitude)
-        .then(addr => {
-          if (addr) {
-            setLocationAddress(addr);
-          }
-        })
-        .catch(() => {});
+      if (inIndia) {
+        reverseGeocode(position.latitude, position.longitude)
+          .then(addr => {
+            if (addr) {
+              setLocationAddress(addr);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (error) {
       console.log('Location error:', error);
     } finally {
@@ -268,17 +281,25 @@ const HomeScreen = ({navigation}: any) => {
 
   const startLocationTracking = useCallback(async () => {
     try {
-      const position = await fetchCurrentLocation();
-      const {latitude, longitude} = position;
+      const rawPos = await fetchCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawPos.latitude,
+        rawPos.longitude,
+      );
+      const {latitude, longitude} = inIndia ? rawPos : DEFAULT_MAP_COORDINATE;
       dispatch(updateLocation({latitude, longitude}));
       setLocation(prev => ({...prev, latitude, longitude}));
-      reverseGeocode(latitude, longitude)
-        .then(addr => {
-          if (addr) {
-            setLocationAddress(addr);
-          }
-        })
-        .catch(() => {});
+      if (inIndia) {
+        reverseGeocode(latitude, longitude)
+          .then(addr => {
+            if (addr) {
+              setLocationAddress(addr);
+            }
+          })
+          .catch(() => {});
+      } else {
+        setLocationAddress(DEFAULT_LOCATION_LABEL);
+      }
       api
         .patch('/rider/location', null, {
           params: {latitude, longitude},

@@ -42,6 +42,7 @@ import {
 import {
   DEFAULT_LOCATION_LABEL,
   DEFAULT_MAP_COORDINATE,
+  isInsideIndiaServiceArea,
   toMapCoordinate,
 } from '../../../utils/mapCoordinates';
 import {
@@ -143,7 +144,14 @@ const HomeScreen = ({navigation}: any) => {
         setLoading(false);
         return;
       }
-      const coords = await getCurrentLocation();
+      const rawCoords = await getCurrentLocation();
+      const inIndia = isInsideIndiaServiceArea(
+        rawCoords.latitude,
+        rawCoords.longitude,
+      );
+      const coords = inIndia
+        ? rawCoords
+        : {...DEFAULT_MAP_COORDINATE, heading: 0};
       setCurrentCoords({
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -153,12 +161,23 @@ const HomeScreen = ({navigation}: any) => {
       }
       animateToCoords(coords);
       setCurrentLocation(
-        `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`,
+        inIndia
+          ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+          : DEFAULT_LOCATION_LABEL,
       );
       setLoading(false);
 
       // Resolve address + nearby suggestions in the background so UI never blocks.
       void (async () => {
+        if (!inIndia) {
+          const nearbyResult = await Promise.allSettled([
+            getNearbyPlaces(coords.latitude, coords.longitude),
+          ]);
+          if (nearbyResult[0].status === 'fulfilled') {
+            setPopularPlaces(nearbyResult[0].value);
+          }
+          return;
+        }
         const [addressResult, nearbyResult] = await Promise.allSettled([
           reverseGeocode(coords.latitude, coords.longitude),
           getNearbyPlaces(coords.latitude, coords.longitude),
@@ -174,6 +193,9 @@ const HomeScreen = ({navigation}: any) => {
 
       watchIdRef.current = watchLocation(
         loc => {
+          if (!isInsideIndiaServiceArea(loc.latitude, loc.longitude)) {
+            return;
+          }
           setCurrentCoords({latitude: loc.latitude, longitude: loc.longitude});
           if (loc.heading != null && !isNaN(loc.heading) && loc.heading >= 0) {
             setHeading(loc.heading);
