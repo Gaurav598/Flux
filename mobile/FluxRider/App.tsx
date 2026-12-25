@@ -1,4 +1,5 @@
 import React, {useEffect} from 'react';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {Provider, useDispatch, useSelector} from 'react-redux';
 import {store, AppDispatch, RootState} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -38,9 +39,11 @@ const AppContent = () => {
 
 const App = () => {
   return (
-    <Provider store={store}>
-      <AppContent />
-    </Provider>
+    <SafeAreaProvider>
+      <Provider store={store}>
+        <AppContent />
+      </Provider>
+    </SafeAreaProvider>
   );
 };
 

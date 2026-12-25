@@ -1,5 +1,6 @@
 import React from 'react';
 import {View, ActivityIndicator, StatusBar} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {Provider, useDispatch, useSelector} from 'react-redux';
 import {store, RootState, AppDispatch} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -38,9 +39,11 @@ const RootGate = () => {
 };
 
 const App = () => (
-  <Provider store={store}>
-    <RootGate />
-  </Provider>
+  <SafeAreaProvider>
+    <Provider store={store}>
+      <RootGate />
+    </Provider>
+  </SafeAreaProvider>
 );
 
 export default App;
