@@ -92,8 +92,8 @@ public class BookingService {
         realtimeEventService.publishBookingAfterCommit(savedBooking);
         log.info("Booking created: {} for user: {}", savedBooking.getId(), userId);
 
-        notificationService.notifyUser(userId, "Booking Confirmed", 
-                "Your booking is confirmed! Finding riders...");
+        notificationService.notifyUserWithType(userId, "Request Sent",
+                "Looking for nearby captains...", "BOOKING_REQUESTED", savedBooking.getId());
 
         return savedBooking;
     }
@@ -104,7 +104,16 @@ public class BookingService {
         if (user.getStatus() != AccountStatus.ACTIVE) {
             throw new IllegalStateException("Only active accounts can create bookings");
         }
-        if (!bookingRepository.findByUserIdAndStatusIn(userId, ACTIVE_STATUSES).isEmpty()) {
+        List<Booking> existingActive = bookingRepository.findByUserIdAndStatusIn(userId, ACTIVE_STATUSES);
+        boolean hasLiveBooking = false;
+        for (Booking existing : existingActive) {
+            if (existing.getStatus() == BookingStatus.BIDDING && !isBiddingOpen(existing)) {
+                markBookingExpired(existing, LocalDateTime.now());
+            } else {
+                hasLiveBooking = true;
+            }
+        }
+        if (hasLiveBooking) {
             throw new com.flux.exception.ConflictException("You already have an active booking");
         }
         ServiceType serviceType = resolveServiceType(req.getServiceType());
@@ -144,8 +153,8 @@ public class BookingService {
         realtimeEventService.publishBookingAfterCommit(savedBooking);
         log.info("Booking created: {} for user: {} vehicleType: {}", savedBooking.getId(), userId, req.getVehicleType());
 
-        notificationService.notifyUser(userId, "Booking Confirmed",
-                "Your booking is confirmed! Finding riders...");
+        notificationService.notifyUserWithType(userId, "Request Sent",
+                "Looking for nearby captains...", "BOOKING_REQUESTED", savedBooking.getId());
 
         return savedBooking;
     }
@@ -593,7 +602,26 @@ public class BookingService {
         List<BookingStatus> activeStatuses = List.of(
                 BookingStatus.BIDDING, BookingStatus.ACCEPTED, BookingStatus.RIDER_EN_ROUTE,
                 BookingStatus.RIDER_ARRIVED, BookingStatus.IN_PROGRESS);
-        return bookingRepository.findFirstByUserIdAndStatusInOrderByUpdatedAtDesc(userId, activeStatuses);
+        return bookingRepository.findByUserIdAndStatusIn(userId, activeStatuses).stream()
+                .filter(booking -> booking.getStatus() != BookingStatus.BIDDING || isBiddingOpen(booking))
+                .sorted((left, right) -> {
+                    LocalDateTime rTime = right.getUpdatedAt() != null ? right.getUpdatedAt() : right.getCreatedAt();
+                    LocalDateTime lTime = left.getUpdatedAt() != null ? left.getUpdatedAt() : left.getCreatedAt();
+                    if (rTime == null && lTime == null) return 0;
+                    if (rTime == null) return -1;
+                    if (lTime == null) return 1;
+                    return rTime.compareTo(lTime);
+                })
+                .findFirst();
+    }
+
+    @Transactional
+    public void markBookingExpired(Booking booking, LocalDateTime now) {
+        booking.setStatus(BookingStatus.NO_RIDERS_AVAILABLE);
+        booking.setCancelledAt(now);
+        booking.setCancellationReason("No captain accepted before the bidding window expired");
+        Booking saved = bookingRepository.save(booking);
+        realtimeEventService.publishBookingAfterCommit(saved);
     }
 
     public Optional<Booking> getRiderActiveBooking(Long userId) {

@@ -128,14 +128,15 @@ const SetPriceScreen = ({navigation, route}: any) => {
       }
 
       try {
-        await new Promise<void>(resolve => setTimeout(resolve, 200));
-        navigation.navigate('UserBids', {
+        await new Promise<void>(resolve => setTimeout(resolve, 150));
+        navigation.replace('UserBids', {
           rideId: String(rideId),
           from: pickup,
           to: drop,
           maxFare: userAmount,
           vehicleType: vehicleLabel,
           distanceKm,
+          biddingEndTime: result?.biddingEndTime ?? null,
         });
       } catch (navError) {
         console.error('Navigation error to UserBids:', navError);

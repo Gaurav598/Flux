@@ -103,7 +103,7 @@ public class Booking {
     private Double userEnteredAmount;
     
     @Builder.Default
-    private Integer biddingWindowSeconds = 45;
+    private Integer biddingWindowSeconds = 180;
     private LocalDateTime biddingStartTime;
     private LocalDateTime biddingEndTime;
     
@@ -251,4 +251,11 @@ public class Booking {
     
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("biddingEndTimeUtc")
+    public String getBiddingEndTimeUtc() {
+        return biddingEndTime == null
+                ? null
+                : biddingEndTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toString();
+    }
 }

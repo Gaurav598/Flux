@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef, useCallback} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {
   View,
   Text,
@@ -251,9 +252,15 @@ const HomeScreen = ({navigation}: any) => {
 
   useEffect(() => {
     loadActiveBooking();
-    const interval = setInterval(loadActiveBooking, 7000);
+    const interval = setInterval(loadActiveBooking, 5000);
     return () => clearInterval(interval);
   }, [loadActiveBooking]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadActiveBooking();
+    }, [loadActiveBooking]),
+  );
 
   const loadNearbyRiders = useCallback(async () => {
     if (!currentCoords) {
@@ -655,14 +662,48 @@ const HomeScreen = ({navigation}: any) => {
         {activeBooking?.id ? (
           <AnimatedPressable
             style={[styles.ongoingRideBtn, { top: Math.max(insets.top + 10, 40) + 64 }]}
-            onPress={() =>
+            onPress={() => {
+              const status = String(activeBooking.status || '').toUpperCase();
+              if (status === 'BIDDING' || status === 'PENDING') {
+                navigation.navigate('UserBids', {
+                  rideId: String(activeBooking.id),
+                  from: activeBooking.pickupAddress || '',
+                  to: activeBooking.dropAddress || '',
+                  maxFare: Number(
+                    activeBooking.userEnteredAmount ||
+                      activeBooking.estimatedFare ||
+                      0,
+                  ),
+                  vehicleType: activeBooking.vehicleType || 'Bike',
+                  distanceKm: Number(activeBooking.estimatedDistance || 0),
+                  biddingEndTime:
+                    activeBooking.biddingEndTimeUtc ??
+                    activeBooking.biddingEndTime ??
+                    null,
+                });
+                return;
+              }
               navigation.navigate('UserTracking', {
                 rideId: String(activeBooking.id),
-              })
-            }>
+                from: activeBooking.pickupAddress || '',
+                to: activeBooking.dropAddress || '',
+                maxFare: Number(
+                  activeBooking.finalFare ||
+                    activeBooking.userEnteredAmount ||
+                    activeBooking.estimatedFare ||
+                    0,
+                ),
+              });
+            }}>
             <PulseDot color={colors.onAccent} size={8} />
             <Route size={15} color={colors.onAccent} strokeWidth={2.8} style={{marginLeft: 8}} />
-            <Text style={styles.ongoingRideText}>Live Ride</Text>
+            <Text style={styles.ongoingRideText}>
+              {['BIDDING', 'PENDING'].includes(
+                String(activeBooking.status || '').toUpperCase(),
+              )
+                ? 'Finding Captain'
+                : 'Live Ride'}
+            </Text>
           </AnimatedPressable>
         ) : null}
 

@@ -56,13 +56,31 @@ const MyBookingsScreen = ({navigation}: any) => {
   }, [fetchBookings]);
 
   const openBooking = async (item: any) => {
+    if (item.status === 'BIDDING') {
+      const endRaw = item.biddingEndTimeUtc ?? item.biddingEndTime;
+      const endMs = endRaw
+        ? Date.parse(/([zZ]|[+-]\d{2}:?\d{2})$/.test(String(endRaw)) ? String(endRaw) : `${endRaw}Z`)
+        : null;
+      if (endMs === null || endMs > Date.now()) {
+        navigation.navigate('UserBids', {
+          rideId: String(item.id),
+          from: item.pickupAddress || '',
+          to: item.dropAddress || '',
+          maxFare: Number(item.userEnteredAmount || item.estimatedFare || 0),
+          vehicleType: item.vehicleType || 'Bike',
+          distanceKm: Number(item.estimatedDistance || 0),
+          biddingEndTime: endRaw ?? null,
+        });
+        return;
+      }
+    }
     if (['ACCEPTED', 'RIDER_EN_ROUTE', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(item.status)) {
       navigation.navigate('UserTracking', {
-        rideId: item.id,
+        rideId: String(item.id),
         rider: item.rider,
         from: item.pickupAddress,
         to: item.dropAddress,
-        maxFare: item.finalFare || item.estimatedFare,
+        maxFare: item.finalFare || item.userEnteredAmount || item.estimatedFare,
       });
       return;
     }

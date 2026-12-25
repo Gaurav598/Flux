@@ -8,7 +8,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
-import {getRideBids, acceptBid, cancelRide} from '../../../services/rideService';
+import {getRideBids, acceptBid, cancelRide, getRideDetails} from '../../../services/rideService';
+import {subscribeToBookingRealtime} from '../../../services/realtimeService';
 import {useTheme} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
 import {
@@ -35,6 +36,7 @@ type RootStackParamList = {
     maxFare: number;
     vehicleType: string;
     distanceKm: number;
+    biddingEndTime?: string | null;
   };
   UserTracking: {
     rideId: string;
@@ -43,6 +45,23 @@ type RootStackParamList = {
     to: string;
     maxFare: number;
   };
+};
+
+const parseServerTimeMs = (value?: string | null): number | null => {
+  if (!value) {
+    return null;
+  }
+  const trimmed = String(value).trim();
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const parsed = Date.parse(hasZone ? trimmed : `${trimmed}Z`);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const formatRemaining = (ms: number): string => {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 };
 
 type BidsScreenRouteProp = RouteProp<RootStackParamList, 'UserBids'>;
@@ -192,14 +211,90 @@ export default function BidsScreen() {
   const [accepting, setAccepting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [newBidIds, setNewBidIds] = useState<Set<string>>(new Set());
+  const [biddingEndTime, setBiddingEndTime] = useState<string | null>(
+    route.params?.biddingEndTime ?? null,
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const terminalHandledRef = useRef(false);
+
+  const handleBookingTransition = useCallback(
+    (details: any) => {
+      if (!details || terminalHandledRef.current) {
+        return false;
+      }
+      const endTime = details.biddingEndTimeUtc ?? details.biddingEndTime;
+      if (endTime) {
+        setBiddingEndTime(endTime);
+      }
+      const status = String(details.status || '').toUpperCase();
+      if (
+        ['ACCEPTED', 'RIDER_EN_ROUTE', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(
+          status,
+        )
+      ) {
+        terminalHandledRef.current = true;
+        navigation.replace('UserTracking', {
+          rideId,
+          rider: details.rider || null,
+          from: details.pickupAddress || from,
+          to: details.dropAddress || to,
+          maxFare: Number(
+            details.finalFare ||
+              details.userEnteredAmount ||
+              details.estimatedFare ||
+              maxFare,
+          ),
+        });
+        return true;
+      }
+      if (status === 'NO_RIDERS_AVAILABLE') {
+        terminalHandledRef.current = true;
+        showFluxAlert({
+          title: 'No Captains Available',
+          message:
+            'No captain accepted before the bidding window expired. You can request a new ride anytime.',
+          variant: 'warning',
+          buttons: [
+            {text: 'Back to Home', onPress: () => navigation.replace('UserHome')},
+          ],
+        });
+        return true;
+      }
+      if (status === 'CANCELLED_BY_USER' || status === 'CANCELLED_BY_RIDER') {
+        terminalHandledRef.current = true;
+        showFluxAlert({
+          title: 'Booking Cancelled',
+          message: 'This ride request is no longer active.',
+          variant: 'info',
+          buttons: [
+            {text: 'Back to Home', onPress: () => navigation.replace('UserHome')},
+          ],
+        });
+        return true;
+      }
+      return false;
+    },
+    [from, maxFare, navigation, rideId, to],
+  );
 
   const loadBids = useCallback(async () => {
-    if (!rideId) {
+    if (!rideId || terminalHandledRef.current) {
       return;
     }
     try {
-      setLoading(true);
-      const fetchedBids = await getRideBids(rideId);
+      const [detailsResult, bidsResult] = await Promise.allSettled([
+        getRideDetails(rideId),
+        getRideBids(rideId),
+      ]);
+
+      if (detailsResult.status === 'fulfilled' && detailsResult.value) {
+        if (handleBookingTransition(detailsResult.value)) {
+          return;
+        }
+      }
+
+      const fetchedBids =
+        bidsResult.status === 'fulfilled' ? bidsResult.value : [];
       const normalizedBids = (Array.isArray(fetchedBids) ? fetchedBids : [])
         .filter((bid: any) => bid && bid.id != null)
         .map((bid: any) => ({...bid, id: String(bid.id)}));
@@ -230,11 +325,10 @@ export default function BidsScreen() {
       });
     } catch (error: any) {
       console.error('Error loading bids:', error);
-      // Don't show alert for empty bids - it's normal to have no bids initially
     } finally {
       setLoading(false);
     }
-  }, [rideId]);
+  }, [handleBookingTransition, rideId]);
 
   useEffect(() => {
     if (!rideId) {
@@ -242,15 +336,33 @@ export default function BidsScreen() {
       return;
     }
 
-    loadBids();
+    void loadBids();
+    const pollInterval = setInterval(() => void loadBids(), 3000);
+    const clockInterval = setInterval(() => setNowMs(Date.now()), 1000);
 
-    // Poll for bids every 5 seconds as a fallback
-    const pollInterval = setInterval(loadBids, 5000);
+    let unsubscribe: (() => void) | undefined;
+    let disposed = false;
+    const numericRideId = Number(rideId);
+    if (Number.isFinite(numericRideId)) {
+      void subscribeToBookingRealtime(numericRideId, {
+        onStatus: () => void loadBids(),
+        onConnected: () => void loadBids(),
+      }).then(cleanup => {
+        if (disposed) cleanup();
+        else unsubscribe = cleanup;
+      });
+    }
 
     return () => {
+      disposed = true;
       clearInterval(pollInterval);
+      clearInterval(clockInterval);
+      unsubscribe?.();
     };
   }, [rideId, loadBids, route.params]);
+
+  const endTimeMs = parseServerTimeMs(biddingEndTime);
+  const remainingMs = endTimeMs !== null ? Math.max(0, endTimeMs - nowMs) : null;
 
   // Show error state if no rideId
   if (!rideId) {
@@ -260,7 +372,7 @@ export default function BidsScreen() {
           Invalid booking
         </Text>
         <TouchableOpacity
-          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserHome'))}
           className="px-6 py-3 rounded-xl"
           style={{backgroundColor: colors.accent}}>
           <Text className="font-bold" style={{color: colors.onAccent}}>Go Back</Text>
@@ -283,7 +395,8 @@ export default function BidsScreen() {
       setAccepting(true);
       const acceptedBooking: any = await acceptBid(rideId, String(bid.id));
 
-      navigation.navigate('UserTracking', {
+      terminalHandledRef.current = true;
+      navigation.replace('UserTracking', {
         rideId,
         rider: acceptedBooking?.rider || bid?.rider || bid,
         from: acceptedBooking?.pickupAddress || from,
@@ -360,7 +473,7 @@ export default function BidsScreen() {
         style={{backgroundColor: colors.surface}}>
         <View className="flex-row items-center justify-between">
           <TouchableOpacity
-            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('UserHome'))}
             className="p-2.5 rounded-xl border"
             style={{backgroundColor: colors.surfaceAlt, borderColor: colors.border}}>
             <ChevronLeft size={24} color={colors.text} strokeWidth={2.5} />
@@ -402,6 +515,29 @@ export default function BidsScreen() {
               <Text className="text-lg font-black" style={{color: colors.onAccent}}>₹{maxFare}</Text>
             </View>
             <View className="items-end">
+              {remainingMs !== null ? (
+                <View
+                  className="px-2.5 py-1 rounded-lg mb-2 flex-row items-center"
+                  style={{
+                    backgroundColor:
+                      remainingMs <= 30_000
+                        ? 'rgba(239,68,68,0.18)'
+                        : colors.surfaceAlt,
+                  }}>
+                  <Clock
+                    size={12}
+                    color={remainingMs <= 30_000 ? colors.danger : colors.accent}
+                  />
+                  <Text
+                    className="text-xs font-black ml-1"
+                    style={{
+                      color:
+                        remainingMs <= 30_000 ? colors.danger : colors.accent,
+                    }}>
+                    {formatRemaining(remainingMs)}
+                  </Text>
+                </View>
+              ) : null}
               <Text
                 className="text-[10px] font-black uppercase tracking-widest"
                 style={{color: colors.textMute}}>

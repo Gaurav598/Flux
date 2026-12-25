@@ -1,7 +1,9 @@
 package com.flux.service;
 
+import com.flux.model.entity.Booking;
 import com.flux.model.entity.Notification;
 import com.flux.model.entity.User;
+import com.flux.repository.BookingRepository;
 import com.flux.repository.NotificationRepository;
 import com.flux.repository.RiderRepository;
 import com.flux.repository.UserRepository;
@@ -16,7 +18,9 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,6 +28,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceTest {
     @Mock NotificationRepository notificationRepository;
+    @Mock BookingRepository bookingRepository;
     @Mock UserService userService;
     @Mock UserRepository userRepository;
     @Mock RiderRepository riderRepository;
@@ -42,5 +47,23 @@ class NotificationServiceTest {
 
         assertThrows(AccessDeniedException.class, () -> service.markAsRead(5L, 11L));
         verify(notificationRepository, never()).save(notification);
+    }
+
+    @Test
+    void createNotificationAttachesManagedBookingReference() {
+        User user = User.builder().id(10L).build();
+        Booking managedBooking = Booking.builder().id(42L).version(0L).build();
+        when(userService.getUserById(10L)).thenReturn(user);
+        when(bookingRepository.findById(42L)).thenReturn(Optional.of(managedBooking));
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(invocation -> {
+            Notification saved = invocation.getArgument(0);
+            saved.setId(99L);
+            return saved;
+        });
+
+        Notification created = service.createNotification(10L, "New Booking", "Tap to bid", "NEW_BOOKING", 42L);
+
+        assertSame(managedBooking, created.getBooking());
+        verify(bookingRepository).findById(42L);
     }
 }

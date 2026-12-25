@@ -136,6 +136,26 @@ export default function TrackingScreen() {
       setBooking(rideDetails);
 
       const status = String(rideDetails.status || '').toUpperCase();
+      if (status === 'BIDDING' || status === 'PENDING') {
+        navigation.replace('UserBids', {
+          rideId: String(rideId),
+          from: rideDetails.pickupAddress || from || '',
+          to: rideDetails.dropAddress || to || '',
+          maxFare: Number(
+            rideDetails.userEnteredAmount ||
+              rideDetails.estimatedFare ||
+              maxFare ||
+              0,
+          ),
+          vehicleType: rideDetails.vehicleType || 'Bike',
+          distanceKm: Number(rideDetails.estimatedDistance || 0),
+          biddingEndTime:
+            rideDetails.biddingEndTimeUtc ??
+            rideDetails.biddingEndTime ??
+            null,
+        });
+        return;
+      }
       if (
         (status === 'CANCELLED_BY_RIDER' ||
           status === 'CANCELLED_BY_USER' ||
@@ -301,14 +321,15 @@ export default function TrackingScreen() {
     vehicleNumber:
       booking?.rider?.vehicleRegistrationNumber ||
       rider?.vehicleNumber ||
-      'Vehicle details pending',
+      'Pending',
     vehicle:
       booking?.rider?.vehicleModel ||
       booking?.rider?.vehicleType ||
       rider?.vehicle ||
-      'Vehicle',
+      '',
     bidAmount:
       Number(booking?.finalFare) ||
+      Number(booking?.userEnteredAmount) ||
       Number(booking?.estimatedFare) ||
       Number(rider?.bidAmount) ||
       0,
@@ -529,21 +550,28 @@ export default function TrackingScreen() {
             </View>
 
             <View style={styles.riderInfo}>
-              <Text style={styles.riderName}>{riderProfile.name}</Text>
+              <Text style={styles.riderName} numberOfLines={1}>
+                {riderProfile.name}
+              </Text>
               <View style={styles.vehicleRow}>
-                <View style={[styles.vehicleBadge, {flexShrink: 1}]}>
+                <View style={styles.vehicleBadge}>
                   <Text style={styles.vehicleNumber} numberOfLines={1}>
                     {riderProfile.vehicleNumber}
                   </Text>
                 </View>
-                <Text style={[styles.vehicleModel, {flexShrink: 1}]} numberOfLines={1}>
-                  {riderProfile.vehicle}
-                </Text>
+                {riderProfile.vehicle ? (
+                  <Text style={styles.vehicleModel} numberOfLines={1}>
+                    {riderProfile.vehicle}
+                  </Text>
+                ) : null}
               </View>
             </View>
 
             <View style={styles.actionRow}>
-              <TouchableOpacity onPress={handleCall} style={styles.iconButton}>
+              <TouchableOpacity
+                onPress={handleCall}
+                disabled={!riderProfile.phone}
+                style={[styles.iconButton, !riderProfile.phone && {opacity: 0.4}]}>
                 <Phone size={24} color={colors.success} />
               </TouchableOpacity>
               <TouchableOpacity
@@ -947,12 +975,18 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     borderWidth: 4,
     borderColor: colors.surface,
   },
-  riderInfo: {flex: 1, marginLeft: 20},
-  riderName: {fontSize: 20, fontWeight: '800', color: colors.text},
-  vehicleRow: {flexDirection: 'row', alignItems: 'center', marginTop: 4},
+  riderInfo: {flex: 1, marginLeft: 14, marginRight: 8},
+  riderName: {fontSize: 19, fontWeight: '800', color: colors.text},
+  vehicleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 5,
+  },
   vehicleBadge: {
     backgroundColor: colors.surfaceHigh,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
   },
@@ -966,7 +1000,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
     fontSize: 12,
     color: colors.textMute,
     fontWeight: '700',
-    marginLeft: 12,
   },
   actionRow: {flexDirection: 'row'},
   iconButton: {

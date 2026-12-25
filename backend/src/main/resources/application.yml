@@ -76,9 +76,9 @@ app:
   security:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3001,http://127.0.0.1:3001}
   bidding:
-    window-seconds: 45
-    min-bid: 40
-    max-bid: 500
+    window-seconds: ${BIDDING_WINDOW_SECONDS:180}
+    min-bid: ${BIDDING_MIN_BID:40}
+    max-bid: ${BIDDING_MAX_BID:10000}
   subscription:
     amount: 500
     grace-period-days: 3

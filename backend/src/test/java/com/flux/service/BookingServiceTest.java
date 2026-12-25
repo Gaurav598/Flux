@@ -211,6 +211,52 @@ class BookingServiceTest {
                 () -> service.cancelBookingAsActor(101L, "Too late", 1L, "USER"));
     }
 
+    @Test
+    void getUserActiveBookingIgnoresExpiredBidding() {
+        Booking expired = booking(10L, user(1L), BookingStatus.BIDDING, null, 500.0);
+        expired.setBiddingEndTime(LocalDateTime.now().minusSeconds(10));
+        when(bookingRepository.findByUserIdAndStatusIn(any(), any())).thenReturn(List.of(expired));
+
+        assertTrue(service.getUserActiveBooking(1L).isEmpty());
+    }
+
+    @Test
+    void createBookingSendsRequestSentInsteadOfConfirmedAndExpiresOldBidding() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "biddingWindowSeconds", 180);
+        User customer = user(1L);
+        customer.setStatus(com.flux.model.enums.AccountStatus.ACTIVE);
+        Booking expired = booking(10L, customer, BookingStatus.BIDDING, null, 500.0);
+        expired.setBiddingEndTime(LocalDateTime.now().minusSeconds(30));
+
+        when(userService.getUserById(1L)).thenReturn(customer);
+        when(bookingRepository.findByUserIdAndStatusIn(any(), any())).thenReturn(List.of(expired));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> {
+            Booking b = invocation.getArgument(0);
+            if (b.getId() == null) b.setId(20L);
+            return b;
+        });
+
+        com.flux.dto.BookingRequest req = new com.flux.dto.BookingRequest();
+        req.setServiceType("RIDE");
+        req.setVehicleType("Bike");
+        req.setPickupAddress("IGI Airport");
+        req.setPickupLatitude(28.556162);
+        req.setPickupLongitude(77.100281);
+        req.setDropAddress("Connaught Place");
+        req.setDropLatitude(28.6315);
+        req.setDropLongitude(77.2167);
+        req.setEstimatedDistance(15.0);
+        req.setUserEnteredAmount(200.0);
+
+        Booking created = service.createBookingFromRequest(1L, req);
+
+        assertEquals(BookingStatus.NO_RIDERS_AVAILABLE, expired.getStatus());
+        assertEquals(20L, created.getId());
+        assertEquals(180, created.getBiddingWindowSeconds());
+        verify(notificationService).notifyUserWithType(
+                1L, "Request Sent", "Looking for nearby captains...", "BOOKING_REQUESTED", 20L);
+    }
+
     private static User user(Long id) {
         return User.builder().id(id).fullName("User " + id).mobileNumber("+910000000" + id).build();
     }

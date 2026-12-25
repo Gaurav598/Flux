@@ -4,6 +4,9 @@ import com.flux.model.entity.Booking;
 import com.flux.model.enums.BookingStatus;
 import com.flux.repository.BookingRepository;
 import com.flux.repository.BidRepository;
+import com.flux.service.BiddingService;
+import com.flux.service.BookingService;
+import com.flux.service.NotificationService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +26,47 @@ public class BookingCleanupScheduler {
 
     private final BookingRepository bookingRepository;
     private final BidRepository bidRepository;
+    private final BookingService bookingService;
+    private final BiddingService biddingService;
+    private final NotificationService notificationService;
     
     @PersistenceContext
     private EntityManager entityManager;
+
+    /**
+     * Runs every 15 seconds so expired bidding windows immediately transition
+     * to NO_RIDERS_AVAILABLE and notify clients over WebSocket + push.
+     */
+    @Scheduled(fixedRate = 15000)
+    @Transactional
+    public void expireElapsedBiddingWindows() {
+        LocalDateTime now = LocalDateTime.now();
+        try {
+            List<Booking> expiredBookings = bookingRepository.findByStatus(BookingStatus.BIDDING).stream()
+                .filter(b -> b.getBiddingEndTime() != null && !now.isBefore(b.getBiddingEndTime()))
+                .toList();
+
+            for (Booking booking : expiredBookings) {
+                bookingService.markBookingExpired(booking, now);
+                biddingService.expireBids(booking.getId());
+                try {
+                    notificationService.notifyUserWithType(
+                        booking.getUser().getId(),
+                        "No Captains Available",
+                        "No captain accepted before the bidding window expired. Try again anytime.",
+                        "BOOKING_EXPIRED",
+                        booking.getId()
+                    );
+                } catch (Exception notifEx) {
+                    log.warn("Failed to notify user {} about expired booking {}: {}",
+                        booking.getUser().getId(), booking.getId(), notifEx.getMessage());
+                }
+                log.info("Expired booking {} after bidding window ended", booking.getId());
+            }
+        } catch (Exception e) {
+            log.error("Error expiring elapsed bidding windows: {}", e.getMessage(), e);
+        }
+    }
 
     /**
      * Runs every 5 minutes to clean up stale bookings:

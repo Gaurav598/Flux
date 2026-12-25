@@ -70,7 +70,7 @@ export interface Ride {
 
 export const createRideRequest = async (
   request: RideRequest,
-): Promise<{rideId: string}> => {
+): Promise<{rideId: string; biddingEndTime?: string | null}> => {
   try {
     // Backend expects BookingRequest at POST /api/bookings
     const response = await api.post('/bookings', {
@@ -104,7 +104,11 @@ export const createRideRequest = async (
     }
 
     // BookingController returns created Booking object; return its id as rideId
-    return {rideId: String(bookingId)};
+    return {
+      rideId: String(bookingId),
+      biddingEndTime:
+        response.data.biddingEndTimeUtc ?? response.data.biddingEndTime ?? null,
+    };
   } catch (error: any) {
     console.error('Error creating ride request:', {
       status: error?.response?.status,

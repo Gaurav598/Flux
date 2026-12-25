@@ -7,6 +7,7 @@ import com.flux.model.entity.User;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
+import com.flux.repository.BookingRepository;
 import com.flux.repository.NotificationRepository;
 import com.flux.repository.RiderRepository;
 import com.flux.repository.UserRepository;
@@ -27,6 +28,7 @@ public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository notificationRepository;
+    private final BookingRepository bookingRepository;
     private final UserService userService;
     private final UserRepository userRepository;
     private final RiderRepository riderRepository;
@@ -36,12 +38,14 @@ public class NotificationService {
     @Autowired
     public NotificationService(
             NotificationRepository notificationRepository,
+            BookingRepository bookingRepository,
             UserService userService,
             UserRepository userRepository,
             RiderRepository riderRepository,
             SimpMessagingTemplate messagingTemplate,
             @Nullable FirebaseMessaging firebaseMessaging) {
         this.notificationRepository = notificationRepository;
+        this.bookingRepository = bookingRepository;
         this.userService = userService;
         this.userRepository = userRepository;
         this.riderRepository = riderRepository;
@@ -61,15 +65,18 @@ public class NotificationService {
         notification.setType(type);
 
         if (bookingId != null) {
-            Booking booking = new Booking();
-            booking.setId(bookingId);
+            Booking booking = bookingRepository.findById(bookingId).orElse(null);
             notification.setBooking(booking);
         }
 
         Notification savedNotification = notificationRepository.save(notification);
         
         // 1. Send via WebSocket (In-app)
-        messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", savedNotification);
+        try {
+            messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", savedNotification);
+        } catch (RuntimeException ex) {
+            log.warn("WebSocket notification delivery failed for user {}: {}", userId, ex.getMessage());
+        }
         
         // 2. Send via Firebase Cloud Messaging (Push Notification for background/killed state)
         sendPushNotification(user, savedNotification);
