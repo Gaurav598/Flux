@@ -40,6 +40,8 @@ export const subscribeToBookingRealtime = async (
   const client = new Client({
     brokerURL: `${wsBase}/ws-native`,
     connectHeaders: {Authorization: `Bearer ${token}`},
+    forceBinaryWSFrames: false,
+    appendMissingNULLonIncoming: true,
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     reconnectDelay: 1_000 + Math.floor(Math.random() * 500),
@@ -99,6 +101,8 @@ export const subscribeToRiderStatusRealtime = async (
   const client = new Client({
     brokerURL: `${wsBase}/ws-native`,
     connectHeaders: {Authorization: `Bearer ${token}`},
+    forceBinaryWSFrames: false,
+    appendMissingNULLonIncoming: true,
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     reconnectDelay: 1_000 + Math.floor(Math.random() * 500),

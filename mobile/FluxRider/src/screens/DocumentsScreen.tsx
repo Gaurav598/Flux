@@ -30,7 +30,7 @@ import {
 const DocumentsScreen = () => {
   const {colors, isDark} = useTheme();
   const styles = useThemedStyles(createStyles);
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const [loading, setLoading] = useState(true);
   const [docs, setDocs] = useState<any[]>([]);
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
@@ -211,7 +211,7 @@ const DocumentsScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} style={styles.backBtn}>
           <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
         </TouchableOpacity>
         <View>

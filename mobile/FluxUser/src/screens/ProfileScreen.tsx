@@ -121,7 +121,7 @@ const ProfileScreen = () => {
           />
           <View style={styles.heroTopBar}>
             <TouchableOpacity
-              onPress={() => navigation.goBack()}
+              onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
               style={styles.backBtn}>
               <ArrowLeft size={20} color={colors.text} strokeWidth={2.5} />
             </TouchableOpacity>

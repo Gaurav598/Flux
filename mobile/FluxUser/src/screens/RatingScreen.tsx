@@ -171,7 +171,7 @@ const RatingScreen = ({navigation, route}: any) => {
         showsVerticalScrollIndicator={false}>
         <View className="px-6 pt-4 pb-10">
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             className="p-2.5 rounded-xl border self-start mb-10"
             style={{
               backgroundColor: colors.surfaceAlt,

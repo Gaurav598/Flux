@@ -100,7 +100,7 @@ const ChatScreen = () => {
     <View style={{flex: 1, backgroundColor: colors.bg, paddingTop: insets.top, paddingBottom: insets.bottom}}>
       <View style={{paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
         <View style={{flexDirection: 'row', alignItems: 'center'}}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={{marginRight: 12}}>
+          <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} style={{marginRight: 12}}>
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
           <View style={{width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center'}}>

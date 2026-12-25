@@ -375,7 +375,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             style={styles.backBtn}>
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
@@ -408,7 +408,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             style={styles.backBtn}>
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
@@ -477,7 +477,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
       {/* Header Overlay */}
       <View style={[styles.headerOverlay, {paddingTop: insets.top + 8}]}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           style={styles.backBtnOverlay}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>

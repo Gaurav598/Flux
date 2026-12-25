@@ -132,7 +132,7 @@ const SelectRideScreen = ({navigation, route}: any) => {
       <View style={[styles.headerOverlay, { top: Math.max(insets.top, 20) }]}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => navigation.goBack()}>
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>
       </View>

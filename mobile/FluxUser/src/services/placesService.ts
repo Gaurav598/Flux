@@ -39,19 +39,37 @@ export const searchPlaces = async (
     );
 
     if (response.data && Array.isArray(response.data)) {
-      return response.data.map((place: any) => ({
-        id: place.place_id,
-        name: place.address?.name || place.display_place || place.display_name.split(',')[0],
-        address: place.display_name || place.display_place,
-        latitude: parseFloat(place.lat),
-        longitude: parseFloat(place.lon),
-        type: place.class === 'highway' ? 'transit' : 'area',
-      }));
+      const seen = new Set<string>();
+      const results: PlaceResult[] = [];
+      response.data.forEach((place: any, index: number) => {
+        const name =
+          place.address?.name ||
+          place.display_place ||
+          String(place.display_name || '').split(',')[0] ||
+          'Location';
+        const address = place.display_name || place.display_place || name;
+        const dedupeKey = `${name.trim().toLowerCase()}|${address.trim().toLowerCase()}`;
+        if (seen.has(dedupeKey)) {
+          return;
+        }
+        seen.add(dedupeKey);
+        results.push({
+          id: `${place.place_id || 'loc'}-${index}-${place.lat}-${place.lon}`,
+          name,
+          address,
+          latitude: parseFloat(place.lat),
+          longitude: parseFloat(place.lon),
+          type: place.class === 'highway' ? 'transit' : 'area',
+        });
+      });
+      return results;
     }
 
     return [];
-  } catch (error) {
-    console.warn('LocationIQ search unavailable:', error);
+  } catch (error: any) {
+    if (error?.response?.status !== 404) {
+      console.warn('LocationIQ search unavailable:', error);
+    }
     return [];
   }
 };
@@ -119,18 +137,38 @@ export const getNearbyPlaces = async (
     );
 
     if (response.data && Array.isArray(response.data)) {
-      return response.data.slice(0, 10).map((place: any) => ({
-        id: place.place_id,
-        name: place.name || place.display_name.split(',')[0],
-        address: place.display_name,
-        latitude: parseFloat(place.lat),
-        longitude: parseFloat(place.lon),
-      }));
+      const seen = new Set<string>();
+      const results: PlaceResult[] = [];
+      response.data.forEach((place: any, index: number) => {
+        if (results.length >= 10) {
+          return;
+        }
+        const name =
+          place.name ||
+          String(place.display_name || '').split(',')[0] ||
+          'Place';
+        const address = place.display_name || name;
+        const dedupeKey = `${name.trim().toLowerCase()}|${address.trim().toLowerCase()}`;
+        if (seen.has(dedupeKey)) {
+          return;
+        }
+        seen.add(dedupeKey);
+        results.push({
+          id: `${place.place_id || 'near'}-${index}-${place.lat}-${place.lon}`,
+          name,
+          address,
+          latitude: parseFloat(place.lat),
+          longitude: parseFloat(place.lon),
+        });
+      });
+      return results;
     }
 
     return [];
-  } catch (error) {
-    console.warn('LocationIQ nearby places unavailable:', error);
+  } catch (error: any) {
+    if (error?.response?.status !== 404) {
+      console.warn('LocationIQ nearby places unavailable:', error);
+    }
     return [];
   }
 };

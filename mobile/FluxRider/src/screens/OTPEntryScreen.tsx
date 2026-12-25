@@ -84,7 +84,7 @@ const OTPEntryScreen = ({route, navigation}: any) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => { if (navigation.canGoBack()) { navigation.goBack(); } }}
           style={styles.backBtn}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>

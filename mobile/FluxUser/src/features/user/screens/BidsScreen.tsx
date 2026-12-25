@@ -260,7 +260,7 @@ export default function BidsScreen() {
           Invalid booking
         </Text>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           className="px-6 py-3 rounded-xl"
           style={{backgroundColor: colors.accent}}>
           <Text className="font-bold" style={{color: colors.onAccent}}>Go Back</Text>
@@ -360,7 +360,7 @@ export default function BidsScreen() {
         style={{backgroundColor: colors.surface}}>
         <View className="flex-row items-center justify-between">
           <TouchableOpacity
-            onPress={() => navigation.goBack()}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             className="p-2.5 rounded-xl border"
             style={{backgroundColor: colors.surfaceAlt, borderColor: colors.border}}>
             <ChevronLeft size={24} color={colors.text} strokeWidth={2.5} />

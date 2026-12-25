@@ -30,6 +30,8 @@ import {
   getCurrentLocation as fetchCurrentLocation,
   requestLocationPermission,
 } from '../services/locationService';
+import {reverseGeocode} from '../services/placesService';
+import {DEFAULT_LOCATION_LABEL, DEFAULT_MAP_COORDINATE} from '../utils/mapCoordinates';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Bell,
@@ -39,6 +41,7 @@ import {
   Clock,
   Shield,
   List,
+  MapPin,
 } from 'lucide-react-native';
 import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
 import {useTheme, useThemedStyles} from '../context/ThemeContext';
@@ -72,11 +75,12 @@ const HomeScreen = ({navigation}: any) => {
 
   const lastBlockedAlertRef = useRef<string | null>(null);
   const [location, setLocation] = useState({
-    latitude: 28.556162,
-    longitude: 77.100281,
+    latitude: DEFAULT_MAP_COORDINATE.latitude,
+    longitude: DEFAULT_MAP_COORDINATE.longitude,
     latitudeDelta: 0.015,
     longitudeDelta: 0.015,
   });
+  const [locationAddress, setLocationAddress] = useState(DEFAULT_LOCATION_LABEL);
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
   const [profile, setProfile] = useState<any>(null);
@@ -141,7 +145,17 @@ const HomeScreen = ({navigation}: any) => {
         longitudeDelta: 0.0121,
       };
       setLocation(newLocation);
+      setLocationAddress(
+        `${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)}`,
+      );
       mapRef.current?.animateToRegion(newLocation, 800);
+      reverseGeocode(position.latitude, position.longitude)
+        .then(addr => {
+          if (addr) {
+            setLocationAddress(addr);
+          }
+        })
+        .catch(() => {});
     } catch (error) {
       console.log('Location error:', error);
     } finally {
@@ -258,6 +272,13 @@ const HomeScreen = ({navigation}: any) => {
       const {latitude, longitude} = position;
       dispatch(updateLocation({latitude, longitude}));
       setLocation(prev => ({...prev, latitude, longitude}));
+      reverseGeocode(latitude, longitude)
+        .then(addr => {
+          if (addr) {
+            setLocationAddress(addr);
+          }
+        })
+        .catch(() => {});
       api
         .patch('/rider/location', null, {
           params: {latitude, longitude},
@@ -316,7 +337,7 @@ const HomeScreen = ({navigation}: any) => {
       } else {
         unsub();
       }
-    });
+    }).catch(() => {});
     return () => {
       active = false;
       cleanup?.();
@@ -381,7 +402,10 @@ const HomeScreen = ({navigation}: any) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.bg}
+      />
       <View style={styles.mapContainer}>
         <ReliableMapView
           ref={mapRef}
@@ -443,6 +467,71 @@ const HomeScreen = ({navigation}: any) => {
             <View style={styles.notificationDot} />
           </TouchableOpacity>
         </View>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            showFluxAlert({
+              title: 'Your Current Location',
+              message: `${locationAddress}\n\nGPS: ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`,
+              variant: 'info',
+              buttons: [
+                {
+                  text: 'IGI Airport',
+                  style: 'cancel',
+                  onPress: () => {
+                    const fallback = {
+                      latitude: DEFAULT_MAP_COORDINATE.latitude,
+                      longitude: DEFAULT_MAP_COORDINATE.longitude,
+                      latitudeDelta: 0.015,
+                      longitudeDelta: 0.015,
+                    };
+                    setLocation(fallback);
+                    setLocationAddress(DEFAULT_LOCATION_LABEL);
+                    dispatch(
+                      updateLocation({
+                        latitude: fallback.latitude,
+                        longitude: fallback.longitude,
+                      }),
+                    );
+                    api
+                      .patch('/rider/location', null, {
+                        params: {
+                          latitude: fallback.latitude,
+                          longitude: fallback.longitude,
+                        },
+                      })
+                      .catch(() => {});
+                  },
+                },
+                {
+                  text: 'Refresh GPS',
+                  style: 'default',
+                  onPress: () => {
+                    void getCurrentLocation();
+                  },
+                },
+              ],
+            });
+          }}
+          style={[
+            styles.locationPill,
+            {
+              top: insets.top + 66,
+              backgroundColor: isDark
+                ? 'rgba(16, 18, 26, 0.92)'
+                : 'rgba(255, 255, 255, 0.94)',
+              borderColor: isDark ? colors.borderStrong : colors.border,
+            },
+          ]}>
+          <MapPin size={15} color={colors.success} strokeWidth={2.4} />
+          <Text style={styles.locationPillText} numberOfLines={1}>
+            {locationAddress}
+          </Text>
+          <Text style={styles.locationPillCoords}>
+            {location.latitude.toFixed(3)}, {location.longitude.toFixed(3)}
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={[
@@ -613,6 +702,34 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create
   },
   headerLeft: {
     flex: 1,
+  },
+  locationPill: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: isDark ? 0.4 : 0.1,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  locationPillText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  locationPillCoords: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.textMute,
   },
   statusBadge: {
     flexDirection: 'row',

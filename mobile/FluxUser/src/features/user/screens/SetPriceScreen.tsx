@@ -165,7 +165,7 @@ const SetPriceScreen = ({navigation, route}: any) => {
       <View style={[styles.header, {paddingTop: Math.max(insets.top + 8, 20)}]}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => navigation.goBack()}>
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}>
           <ArrowLeft size={22} color={colors.text} strokeWidth={2.5} />
         </TouchableOpacity>
         <View style={{alignItems: 'center'}}>

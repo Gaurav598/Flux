@@ -104,7 +104,7 @@ const ChatScreen = () => {
         className="px-6 py-4 flex-row items-center justify-between border-b"
         style={{borderColor: colors.border, backgroundColor: colors.surface}}>
         <View className="flex-row items-center">
-          <TouchableOpacity onPress={() => navigation.goBack()} className="mr-4">
+          <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} className="mr-4">
             <ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
           <View className="relative">

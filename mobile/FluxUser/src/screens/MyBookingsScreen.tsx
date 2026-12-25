@@ -218,7 +218,7 @@ const MyBookingsScreen = ({navigation}: any) => {
       {/* Header */}
       <View className="px-6 pt-4 pb-6 flex-row items-center">
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
           className="p-2.5 rounded-xl border mr-4"
           style={{backgroundColor: colors.surfaceAlt, borderColor: colors.border}}>
           <ArrowLeft size={24} color={colors.text} strokeWidth={2.5} />
