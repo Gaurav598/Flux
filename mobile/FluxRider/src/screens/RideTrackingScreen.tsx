@@ -14,7 +14,8 @@ import MapView, {Marker, Polyline} from 'react-native-maps';
 import ReliableMapView from '../components/ReliableMapView';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
-import {colors, normalizeVehicleId} from '../theme';
+import {normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {
   ApproachingVehicleMarker,
   UserLocationMarker,
@@ -65,6 +66,8 @@ interface Booking {
 }
 
 const RideTrackingScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height: windowHeight} = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const route = useRoute();
@@ -750,7 +753,7 @@ const RideTrackingScreen = () => {
   }
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -1066,6 +1069,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.success,
   },
-});
+});;
 
 export default RideTrackingScreen;

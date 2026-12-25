@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {showFluxAlert} from '../context/AlertContext';
 import {
@@ -26,6 +27,8 @@ import {
 } from 'lucide-react-native';
 
 const MyBidsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [bids, setBids] = useState([]);
   const [loading, setLoading] = useState(false);
   const [activeBookingId, setActiveBookingId] = useState<string | null>(null);
@@ -290,7 +293,7 @@ const MyBidsScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -488,6 +491,6 @@ const styles = StyleSheet.create({
   itemRight: {
     alignItems: 'flex-end',
   },
-});
+});;
 
 export default MyBidsScreen;

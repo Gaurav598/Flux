@@ -10,7 +10,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
 import {Bell, ArrowLeft, CheckCircle2, Info, Inbox} from 'lucide-react-native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {
   AnimatedPressable,
@@ -28,6 +29,8 @@ interface Notification {
 }
 
 const NotificationsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -173,7 +176,7 @@ const NotificationsScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   header: {
     paddingHorizontal: 20,
@@ -295,6 +298,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 20,
   },
-});
+});;
 
 export default NotificationsScreen;

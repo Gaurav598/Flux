@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {AnimatedPressable, FadeSlideIn} from '../components/MotionPrimitives';
 import {showFluxAlert} from '../context/AlertContext';
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react-native';
 
 const EarningsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [loading, setLoading] = useState(false);
   const [earnings, setEarnings] = useState({
     today: 0,
@@ -133,10 +136,12 @@ const EarningsScreen = ({navigation}: any) => {
             </View>
             <Text style={styles.statCardLabel}>Weekly</Text>
             <Text style={styles.statCardValue}>₹{earnings.week}</Text>
-            <View style={styles.trendBadge}>
-              <TrendingUp size={10} color="#10B981" />
-              <Text style={styles.trendText}>+8%</Text>
-            </View>
+            {earnings.week > 0 ? (
+              <View style={styles.trendBadge}>
+                <TrendingUp size={10} color="#10B981" />
+                <Text style={styles.trendText}>Active</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.statCard}>
@@ -150,10 +155,12 @@ const EarningsScreen = ({navigation}: any) => {
             </View>
             <Text style={styles.statCardLabel}>Monthly</Text>
             <Text style={styles.statCardValue}>₹{earnings.month}</Text>
-            <View style={styles.trendBadge}>
-              <TrendingUp size={10} color="#10B981" />
-              <Text style={styles.trendText}>+12%</Text>
-            </View>
+            {earnings.month > 0 ? (
+              <View style={styles.trendBadge}>
+                <TrendingUp size={10} color="#10B981" />
+                <Text style={styles.trendText}>Active</Text>
+              </View>
+            ) : null}
           </View>
         </FadeSlideIn>
 
@@ -220,7 +227,7 @@ const EarningsScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -280,7 +287,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -304,7 +311,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 20,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)',
   },
   statItem: {
     flex: 1,
@@ -453,6 +460,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textMute,
   },
-});
+});;
 
 export default EarningsScreen;

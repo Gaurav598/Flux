@@ -21,7 +21,8 @@ import {RootState, AppDispatch} from '../../../store';
 import api from '../../../config/api';
 import {USER_PROFILE_KEY} from '../../../constants/storageKeys';
 import {User, Camera, Phone, Sparkles, ArrowRight} from 'lucide-react-native';
-import {colors} from '../../../theme';
+import {ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import {openPrivacyPolicy} from '../../../utils/legalLinks';
 import CardGradient from '../../../components/CardGradient';
 import {AmbientGlowBackdrop} from '../../../components/FluxLogo';
@@ -32,6 +33,8 @@ import {
 import {showFluxAlert} from '../../../context/AlertContext';
 
 const RegisterScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const {pendingToken, pendingUserId, pendingPhone, pendingRefreshToken} =
     useSelector((s: RootState) => s.auth);
@@ -248,7 +251,7 @@ const RegisterScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {
     flexGrow: 1,
@@ -399,6 +402,6 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     fontWeight: '600',
   },
-});
+});;
 
 export default RegisterScreen;

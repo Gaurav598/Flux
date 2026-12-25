@@ -13,7 +13,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import {ArrowLeft, Send, Phone, User} from 'lucide-react-native';
 import api from '../../../config/api';
-import {colors} from '../../../theme';
+import {ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 
 type ChatMessage = {
   id: string;
@@ -23,6 +24,7 @@ type ChatMessage = {
 };
 
 const ChatScreen = () => {
+  const {colors, isDark} = useTheme();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const {riderName, rideId} = route.params || {

@@ -24,8 +24,10 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 import {useNavigation} from '@react-navigation/native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import ThemeSelector from '../components/ThemeSelector';
 import {openPrivacyPolicy, openSupportEmail} from '../utils/legalLinks';
 import {
   AnimatedPressable,
@@ -34,6 +36,8 @@ import {
 import {showFluxAlert} from '../context/AlertContext';
 
 const ProfileScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const {user} = useSelector((state: RootState) => state.auth);
   const navigation = useNavigation<any>();
@@ -153,6 +157,11 @@ const ProfileScreen = () => {
 
         {/* Menu Section */}
         <View style={styles.section}>
+          <Text style={styles.sectionLabel}>APPEARANCE</Text>
+          <View style={{marginBottom: 22}}>
+            <ThemeSelector />
+          </View>
+
           <Text style={styles.sectionLabel}>ACCOUNT & SUPPORT</Text>
 
           {menuItems.map((item, idx) => (
@@ -218,7 +227,7 @@ const ProfileScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   heroWrap: {
     marginHorizontal: 16,
@@ -374,6 +383,6 @@ const styles = StyleSheet.create({
     color: colors.textFaint,
     letterSpacing: 3,
   },
-});
+});;
 
 export default ProfileScreen;

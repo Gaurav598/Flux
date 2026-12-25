@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import {useNotification} from '../context/NotificationContext';
-import {colors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from './CardGradient';
 
 const AUTO_DISMISS_MS = 4500;
@@ -27,6 +27,69 @@ const NotificationItem: React.FC<{
   type?: 'info' | 'success' | 'warning' | 'error';
   onPress?: () => void;
 }> = ({id, title, body, type = 'info', onPress}) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles((c, dark) =>
+    StyleSheet.create({
+    container: {
+      overflow: 'hidden',
+      borderRadius: 20,
+      borderWidth: 1,
+      backgroundColor: c.surface,
+      shadowOffset: {width: 0, height: 10},
+      shadowOpacity: dark ? 0.35 : 0.14,
+      shadowRadius: 18,
+      elevation: 14,
+      marginBottom: 10,
+    },
+    tapArea: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+    },
+    iconBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    content: {
+      flex: 1,
+    },
+    title: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: c.text,
+      letterSpacing: -0.1,
+      marginBottom: 2,
+    },
+    body: {
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: c.textSub,
+      lineHeight: 17,
+    },
+    closeButton: {
+      width: 28,
+      height: 28,
+      borderRadius: 10,
+      backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 8,
+    },
+    progressTrack: {
+      height: 2.5,
+      width: '100%',
+      backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)',
+    },
+    progressFill: {
+      height: '100%',
+    },
+  }),
+  );
   const {hideNotification} = useNotification();
   const translateY = useRef(new Animated.Value(-110)).current;
   const scale = useRef(new Animated.Value(0.92)).current;
@@ -137,10 +200,10 @@ const NotificationItem: React.FC<{
       ]}>
       <CardGradient
         radius={20}
-        from="#1B2030"
-        to="#0D1018"
+        from={isDark ? '#1B2030' : '#FFFFFF'}
+        to={isDark ? '#0D1018' : '#F8FAFC'}
         glow={palette.accent}
-        borderOpacity={0.45}
+        borderOpacity={isDark ? 0.45 : 0.35}
       />
       <TouchableOpacity
         style={styles.tapArea}
@@ -215,64 +278,6 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 9999,
     paddingHorizontal: 14,
-  },
-  container: {
-    overflow: 'hidden',
-    borderRadius: 20,
-    borderWidth: 1,
-    backgroundColor: colors.surface,
-    shadowOffset: {width: 0, height: 10},
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 14,
-    marginBottom: 10,
-  },
-  tapArea: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  iconBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  content: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.1,
-    marginBottom: 2,
-  },
-  body: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    color: colors.textSub,
-    lineHeight: 17,
-  },
-  closeButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-  },
-  progressTrack: {
-    height: 2.5,
-    width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  progressFill: {
-    height: '100%',
   },
 });
 

@@ -9,6 +9,7 @@ import com.flux.service.PaymentService;
 import com.flux.service.RiderService;
 import com.flux.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,9 @@ public class AdminController {
     private final UserService userService;
     private final BookingService bookingService;
     private final PaymentService paymentService;
+
+    @Value("${app.subscription.free-tier-enabled:false}")
+    private boolean freeSubscriptionsEnabled;
 
     @GetMapping("/dashboard")
     public ResponseEntity<?> getDashboardStats() {
@@ -60,9 +64,41 @@ public class AdminController {
     public ResponseEntity<?> approveRider(@PathVariable Long riderId) {
         try {
             Rider rider = riderService.approveRider(riderId);
+            if (freeSubscriptionsEnabled) {
+                paymentService.createFreeSubscription(riderId);
+                rider = riderService.getRiderById(riderId);
+            }
             return ResponseEntity.ok(rider);
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to approve rider"
+            ));
+        }
+    }
+
+    @PostMapping("/riders/{riderId}/grant-subscription")
+    public ResponseEntity<?> grantRiderSubscription(
+            @PathVariable Long riderId,
+            @RequestParam(required = false, defaultValue = "30") int days) {
+        try {
+            if (days < 1 || days > 36500) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Days must be between 1 and 36500"));
+            }
+            Rider rider = riderService.getRiderById(riderId);
+            if (rider.getStatus() == RiderStatus.PENDING || rider.getStatus() == RiderStatus.BANNED || rider.getStatus() == RiderStatus.SUSPENDED) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Approve or activate the captain before granting a subscription."));
+            }
+            if (freeSubscriptionsEnabled && days >= 365) {
+                paymentService.createFreeSubscription(riderId);
+            } else {
+                java.time.LocalDateTime now = java.time.LocalDateTime.now();
+                riderService.activateSubscription(riderId, now, now.plusDays(days));
+            }
+            return ResponseEntity.ok(riderService.getRiderById(riderId));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to grant subscription"
+            ));
         }
     }
 

@@ -28,8 +28,10 @@ import {
 } from 'lucide-react-native';
 import {useNavigation} from '@react-navigation/native';
 import api from '../config/api';
-import {colors, getVehicleImage, normalizeVehicleId} from '../theme';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
+import ThemeSelector from '../components/ThemeSelector';
 import {AnimatedPressable} from '../components/MotionPrimitives';
 import {showFluxAlert} from '../context/AlertContext';
 import {openPrivacyPolicy, openSupportEmail} from '../utils/legalLinks';
@@ -41,6 +43,8 @@ const RIDER_VEHICLE_TYPES = [
 ];
 
 const ProfileScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const navigation = useNavigation<any>();
   const {width} = useWindowDimensions();
@@ -222,6 +226,11 @@ const ProfileScreen = () => {
         </View>
 
         <View style={styles.menuSection}>
+          <Text style={styles.sectionTitle}>Appearance</Text>
+          <View style={{marginBottom: 20}}>
+            <ThemeSelector />
+          </View>
+
           <Text style={styles.sectionTitle}>Account Settings</Text>
 
           {menuItems.map(item => (
@@ -352,7 +361,7 @@ const ProfileScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {flex: 1},
   header: {
@@ -507,8 +516,8 @@ const styles = StyleSheet.create({
     height: 136,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
@@ -517,14 +526,14 @@ const styles = StyleSheet.create({
   },
   vehicleTypeHeroCardActive: {
     borderColor: 'rgba(255,255,255,0.42)',
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)',
   },
   vehicleTypeGlow: {
     position: 'absolute',
     width: 170,
     height: 170,
     borderRadius: 85,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
     left: -36,
     top: -26,
   },
@@ -570,6 +579,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnText: {fontWeight: '800', color: colors.onAccent},
-});
+});;
 
 export default ProfileScreen;

@@ -8,10 +8,13 @@ import {
   ScrollView,
 } from 'react-native';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {showFluxAlert} from '../context/AlertContext';
 
 const BookingScreen = ({route, navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {serviceType} = route.params;
 
   const [pickupAddress, setPickupAddress] = useState('');
@@ -186,7 +189,7 @@ const BookingScreen = ({route, navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -265,6 +268,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-});
+});;
 
 export default BookingScreen;

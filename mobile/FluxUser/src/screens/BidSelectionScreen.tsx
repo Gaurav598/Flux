@@ -11,7 +11,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation} from '@react-navigation/native';
 import api from '../config/api';
 import {Star, User, Clock, CheckCircle} from 'lucide-react-native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {safeErrorMessage} from '../utils/safeErrorMessage';
 import {showFluxAlert} from '../context/AlertContext';
@@ -36,6 +37,8 @@ interface Bid {
 }
 
 const BidSelectionScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const route = useRoute();
   const navigation = useNavigation<any>();
   const bookingId = Number((route.params as any)?.bookingId);
@@ -282,7 +285,7 @@ const BidSelectionScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -444,6 +447,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     textAlign: 'center',
   },
-});
+});;
 
 export default BidSelectionScreen;

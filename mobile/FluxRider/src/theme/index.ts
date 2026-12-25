@@ -2,7 +2,7 @@
  * Flux Rider — Obsidian & Electric Volt design system.
  * Shared tokens across FluxUser, FluxRider, and Admin Command Center.
  */
-export const colors = {
+export const darkColors = {
   // Deep obsidian surfaces
   bg: '#07080C',
   bgElevated: '#0C0E15',
@@ -22,6 +22,7 @@ export const colors = {
   accent: '#F5B700',
   accentDark: '#D99B00',
   accentLight: '#FCD34D',
+  accentText: '#F5B700',
   accentSoft: 'rgba(245, 183, 0, 0.14)',
   accentBorder: 'rgba(245, 183, 0, 0.34)',
   accentGlow: 'rgba(245, 183, 0, 0.32)',
@@ -44,6 +45,60 @@ export const colors = {
   white: '#FFFFFF',
   black: '#000000',
 };
+
+export type ThemeColors = typeof darkColors;
+
+export const lightColors: ThemeColors = {
+  // Crisp editorial alabaster surfaces
+  bg: '#F4F5F8',
+  bgElevated: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceAlt: '#ECEFF5',
+  surfaceHigh: '#E2E8F0',
+  border: '#E2E8F0',
+  borderStrong: '#CBD5E1',
+
+  // Typography hierarchy
+  text: '#0F172A',
+  textSub: '#475569',
+  textMute: '#64748B',
+  textFaint: '#94A3B8',
+
+  // Signature Flux Volt accent (high-contrast dark ink on CTA fills)
+  accent: '#F5B700',
+  accentDark: '#D99B00',
+  accentLight: '#FCD34D',
+  accentText: '#A16207',
+  accentSoft: 'rgba(217, 155, 0, 0.14)',
+  accentBorder: 'rgba(217, 155, 0, 0.38)',
+  accentGlow: 'rgba(217, 155, 0, 0.22)',
+  onAccent: '#07080C',
+
+  // Semantic colors tuned for light surfaces
+  success: '#059669',
+  successSoft: 'rgba(5, 150, 105, 0.12)',
+  danger: '#E11D48',
+  dangerSoft: 'rgba(225, 29, 72, 0.11)',
+  dangerBorder: 'rgba(225, 29, 72, 0.3)',
+  info: '#0284C7',
+  infoSoft: 'rgba(2, 132, 199, 0.12)',
+  warning: '#EA580C',
+  warningSoft: 'rgba(234, 88, 12, 0.12)',
+
+  routeGreen: '#059669',
+  routeRed: '#E11D48',
+
+  white: '#FFFFFF',
+  black: '#000000',
+};
+
+export const colors = darkColors;
+
+export const lightMapStyle = [
+  {featureType: 'poi', elementType: 'labels.icon', stylers: [{visibility: 'off'}]},
+  {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#f8fafc'}]},
+  {featureType: 'water', elementType: 'geometry', stylers: [{color: '#dbeafe'}]},
+];
 
 export const radius = {
   sm: 12,

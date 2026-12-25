@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import FluxLogo from '../components/FluxLogo';
+import ThemeToggle from '../components/ThemeToggle';
 
 const PRIVACY_POLICY_URL = 'https://gaurav598.github.io/PrivacyPolicy/';
 
@@ -60,6 +61,9 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-ink-950 relative overflow-hidden px-4">
+      <div className="absolute top-5 right-5 z-20">
+        <ThemeToggle />
+      </div>
       {/* Precision grid background */}
       <div
         className="absolute inset-0 opacity-30"

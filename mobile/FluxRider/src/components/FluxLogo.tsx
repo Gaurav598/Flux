@@ -1,5 +1,6 @@
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
+import {useTheme} from '../context/ThemeContext';
 import Svg, {
   Defs,
   LinearGradient,
@@ -57,33 +58,37 @@ export const FluxLogoMark: React.FC<{
 
 export const AmbientGlowBackdrop: React.FC<{variant?: 'user' | 'rider'}> = ({
   variant = 'rider',
-}) => (
-  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 400 860">
-      <Defs>
-        <RadialGradient id="glowTop" cx="85%" cy="10%" r="58%">
-          <Stop offset="0" stopColor="#94A3B8" stopOpacity="0.16" />
-          <Stop offset="0.55" stopColor="#64748B" stopOpacity="0.05" />
-          <Stop offset="1" stopColor="#07080C" stopOpacity="0" />
-        </RadialGradient>
-        <RadialGradient id="glowBottom" cx="15%" cy="92%" r="52%">
-          <Stop
-            offset="0"
-            stopColor={variant === 'rider' ? '#10B981' : '#38BDF8'}
-            stopOpacity="0.14"
-          />
-          <Stop
-            offset="0.55"
-            stopColor={variant === 'rider' ? '#10B981' : '#38BDF8'}
-            stopOpacity="0.03"
-          />
-          <Stop offset="1" stopColor="#07080C" stopOpacity="0" />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="400" height="860" fill="url(#glowTop)" />
-      <Rect x="0" y="0" width="400" height="860" fill="url(#glowBottom)" />
-    </Svg>
-  </View>
-);
+}) => {
+  const {colors, isDark} = useTheme();
+  const fadeColor = colors.bg;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 400 860">
+        <Defs>
+          <RadialGradient id="glowTop" cx="85%" cy="10%" r="58%">
+            <Stop offset="0" stopColor="#94A3B8" stopOpacity={isDark ? '0.16' : '0.18'} />
+            <Stop offset="0.55" stopColor="#64748B" stopOpacity={isDark ? '0.05' : '0.06'} />
+            <Stop offset="1" stopColor={fadeColor} stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="glowBottom" cx="15%" cy="92%" r="52%">
+            <Stop
+              offset="0"
+              stopColor={variant === 'rider' ? '#10B981' : '#38BDF8'}
+              stopOpacity={isDark ? '0.14' : '0.12'}
+            />
+            <Stop
+              offset="0.55"
+              stopColor={variant === 'rider' ? '#10B981' : '#38BDF8'}
+              stopOpacity="0.03"
+            />
+            <Stop offset="1" stopColor={fadeColor} stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="400" height="860" fill="url(#glowTop)" />
+        <Rect x="0" y="0" width="400" height="860" fill="url(#glowBottom)" />
+      </Svg>
+    </View>
+  );
+};
 
 export default FluxLogoMark;

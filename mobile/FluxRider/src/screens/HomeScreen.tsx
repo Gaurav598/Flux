@@ -38,11 +38,8 @@ import {
   Shield,
   List,
 } from 'lucide-react-native';
-import {
-  colors,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../theme';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {AnimatedPressable, PulseDot} from '../components/MotionPrimitives';
 import {showFluxAlert} from '../context/AlertContext';
@@ -52,6 +49,8 @@ const EXPANDED_SHEET_VISIBLE_RATIO = 0.75;
 const COLLAPSED_SHEET_VISIBLE_RATIO = 0.28;
 
 const HomeScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height} = useWindowDimensions();
   const maxSheetHeight = height * EXPANDED_SHEET_VISIBLE_RATIO;
   const initialSheetOffset =
@@ -319,7 +318,9 @@ const HomeScreen = ({navigation}: any) => {
                 {
                   backgroundColor: isOnline
                     ? 'rgba(16, 185, 129, 0.22)'
-                    : 'rgba(16, 18, 26, 0.92)',
+                    : isDark
+                    ? 'rgba(16, 18, 26, 0.92)'
+                    : 'rgba(255, 255, 255, 0.94)',
                   borderColor: isOnline ? colors.success : colors.borderStrong,
                 },
               ]}>
@@ -434,10 +435,12 @@ const HomeScreen = ({navigation}: any) => {
             </View>
             <View style={styles.earningsRow}>
               <Text style={styles.earningsAmount}>₹{earnings.today}</Text>
-              <View style={styles.earningsBadge}>
-                <TrendingUp size={12} color={colors.success} />
-                <Text style={styles.earningsBadgeText}>+12%</Text>
-              </View>
+              {earnings.today > 0 ? (
+                <View style={styles.earningsBadge}>
+                  <TrendingUp size={12} color={colors.success} />
+                  <Text style={styles.earningsBadgeText}>Active</Text>
+                </View>
+              ) : null}
             </View>
             <View style={styles.earningsFooter}>
               <Text style={styles.earningsWeekly}>
@@ -477,7 +480,7 @@ const HomeScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -642,13 +645,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
   },
   vehicleIconWrap: {
     width: 76,
     height: 76,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -773,6 +776,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     letterSpacing: 0.4,
   },
-});
+});;
 
 export default HomeScreen;

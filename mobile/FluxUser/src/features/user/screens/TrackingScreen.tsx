@@ -38,7 +38,8 @@ import {
   Bike,
   CheckCircle2,
 } from 'lucide-react-native';
-import {colors, normalizeVehicleId} from '../../../theme';
+import {normalizeVehicleId, ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import {
   ApproachingVehicleMarker,
   UserLocationMarker,
@@ -66,6 +67,8 @@ type TrackingScreenRouteProp = RouteProp<RootStackParamList, 'UserTracking'>;
 type TrackingScreenNavigationProp = any;
 
 export default function TrackingScreen() {
+  const {colors} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height: windowHeight} = useWindowDimensions();
   const mapRef = useRef<MapView>(null);
   const route = useRoute<TrackingScreenRouteProp>();
@@ -652,6 +655,8 @@ export default function TrackingScreen() {
 }
 
 const CompletedScreen = ({rideId, rider, fare, _from, _to, navigation}: any) => {
+  const {colors} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [rating, setRating] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -806,7 +811,7 @@ const CompletedScreen = ({rideId, rider, fare, _from, _to, navigation}: any) => 
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   mapContainer: {
     position: 'absolute',
@@ -855,7 +860,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   statusBadge: {
-    backgroundColor: 'rgba(16, 18, 26, 0.92)',
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     paddingHorizontal: 16,
     paddingVertical: 11,
     borderRadius: 999,

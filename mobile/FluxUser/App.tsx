@@ -6,11 +6,13 @@ import {store, RootState, AppDispatch} from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
 import {bootstrapAuth} from './src/store/thunks/authThunks';
 import {FluxAlertProvider} from './src/context/AlertContext';
+import {ThemeProvider, useTheme} from './src/context/ThemeContext';
 import './global.css';
 
 const RootGate = () => {
   const dispatch = useDispatch<AppDispatch>();
   const {isInitialized} = useSelector((state: RootState) => state.auth);
+  const {colors, isDark} = useTheme();
 
   React.useEffect(() => {
     dispatch(bootstrapAuth());
@@ -23,17 +25,23 @@ const RootGate = () => {
           flex: 1,
           justifyContent: 'center',
           alignItems: 'center',
-          backgroundColor: '#07080C',
+          backgroundColor: colors.bg,
         }}>
-        <StatusBar barStyle="light-content" backgroundColor="#07080C" />
-        <ActivityIndicator size="large" color="#F5B700" />
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={colors.bg}
+        />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
 
   return (
     <>
-      <StatusBar barStyle="light-content" backgroundColor="#07080C" />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.bg}
+      />
       <AppNavigator />
     </>
   );
@@ -41,11 +49,13 @@ const RootGate = () => {
 
 const App = () => (
   <SafeAreaProvider>
-    <FluxAlertProvider>
-      <Provider store={store}>
-        <RootGate />
-      </Provider>
-    </FluxAlertProvider>
+    <ThemeProvider>
+      <FluxAlertProvider>
+        <Provider store={store}>
+          <RootGate />
+        </Provider>
+      </FluxAlertProvider>
+    </ThemeProvider>
   </SafeAreaProvider>
 );
 

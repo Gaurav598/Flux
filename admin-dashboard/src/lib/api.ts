@@ -90,6 +90,8 @@ export const adminApi = {
     api.get('/riders', { params }),
   getRider: (id: number) => api.get(`/riders/${id}`),
   approveRider: (id: number) => api.post(`/riders/${id}/approve`),
+  grantRiderSubscription: (id: number, days = 365) =>
+    api.post(`/riders/${id}/grant-subscription`, null, { params: { days } }),
   rejectRider: (id: number, reason: string) =>
     api.post(`/riders/${id}/reject`, null, { params: { reason } }),
   suspendRider: (id: number, reason: string) =>

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '../lib/api';
+import { useTheme } from '../context/ThemeContext';
 import {
   Users,
   Car,
@@ -22,6 +23,7 @@ import {
 } from 'recharts';
 
 export default function Dashboard() {
+  const { isDark } = useTheme();
   const {
     data: analytics,
     isLoading,
@@ -238,18 +240,18 @@ export default function Dashboard() {
               </defs>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="rgba(255,255,255,0.06)"
+                stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'}
                 vertical={false}
               />
               <XAxis
                 dataKey="name"
-                stroke="#64748b"
+                stroke={isDark ? '#64748b' : '#64748b'}
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis
-                stroke="#64748b"
+                stroke={isDark ? '#64748b' : '#64748b'}
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
@@ -257,26 +259,30 @@ export default function Dashboard() {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#0E1017',
-                  border: '1px solid rgba(245, 183, 0, 0.35)',
+                  background: isDark ? '#0E1017' : '#FFFFFF',
+                  border: isDark
+                    ? '1px solid rgba(245, 183, 0, 0.35)'
+                    : '1px solid rgba(217, 155, 0, 0.45)',
                   borderRadius: 14,
-                  color: '#ffffff',
+                  color: isDark ? '#ffffff' : '#0f172a',
                   fontSize: 12,
-                  boxShadow: '0 14px 40px rgba(0,0,0,0.6)',
+                  boxShadow: isDark
+                    ? '0 14px 40px rgba(0,0,0,0.6)'
+                    : '0 12px 32px rgba(15,23,42,0.12)',
                 }}
                 cursor={{ stroke: 'rgba(245, 183, 0, 0.35)', strokeWidth: 1 }}
               />
               <Area
                 type="monotone"
                 dataKey="bookings"
-                stroke="#F5B700"
+                stroke={isDark ? '#F5B700' : '#D99B00'}
                 strokeWidth={2.8}
                 fillOpacity={1}
                 fill="url(#fluxVoltArea)"
                 activeDot={{
                   r: 6,
                   fill: '#F5B700',
-                  stroke: '#07080C',
+                  stroke: isDark ? '#07080C' : '#FFFFFF',
                   strokeWidth: 3,
                 }}
               />

@@ -25,14 +25,18 @@ import {
   USER_PROFILE_KEY,
 } from '../constants/storageKeys';
 import {getFCMToken} from '../services/notificationService';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {openPrivacyPolicy} from '../utils/legalLinks';
 import CardGradient from '../components/CardGradient';
 import FluxLogoMark, {AmbientGlowBackdrop} from '../components/FluxLogo';
 import {AnimatedPressable, FadeSlideIn} from '../components/MotionPrimitives';
 import {showFluxAlert} from '../context/AlertContext';
+import ThemeSelector from '../components/ThemeSelector';
 
 const LoginScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -207,6 +211,12 @@ const LoginScreen = () => {
             </TouchableOpacity>
           )}
 
+          {!keyboardOpen && (
+            <View style={{position: 'absolute', top: 12, right: 20, zIndex: 10}}>
+              <ThemeSelector compact />
+            </View>
+          )}
+
           <FadeSlideIn
             delay={0}
             style={[
@@ -374,7 +384,7 @@ const LoginScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {
     flexGrow: 1,
@@ -576,6 +586,6 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     fontWeight: '600',
   },
-});
+});;
 
 export default LoginScreen;

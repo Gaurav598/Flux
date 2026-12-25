@@ -11,7 +11,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {showFluxAlert} from '../context/AlertContext';
 import {
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react-native';
 
 const DocumentsScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation();
   const [loading, setLoading] = useState(true);
   const [docs, setDocs] = useState<any[]>([]);
@@ -289,7 +292,7 @@ const DocumentsScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   loadingContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg},
   loadingText: {marginTop: 12, fontSize: 14, fontWeight: '600', color: colors.textSub},
@@ -318,6 +321,6 @@ const styles = StyleSheet.create({
   helpTextContainer: {flex: 1},
   helpTitle: {fontSize: 13, fontWeight: '800', color: colors.text, marginBottom: 4},
   helpSubtitle: {fontSize: 12, color: colors.textSub, lineHeight: 18},
-});
+});;
 
 export default DocumentsScreen;

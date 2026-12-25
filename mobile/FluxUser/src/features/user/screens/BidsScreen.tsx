@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import {getRideBids, acceptBid, cancelRide} from '../../../services/rideService';
-import {colors} from '../../../theme';
+import {useTheme} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
 import {
   AnimatedPressable,
@@ -56,6 +56,7 @@ interface BidItemProps {
 }
 
 const BidItem: React.FC<BidItemProps> = ({item, onAccept, isNew, disabled}) => {
+  const {colors} = useTheme();
   const fade = useRef(new Animated.Value(isNew ? 0 : 1)).current;
   const slide = useRef(new Animated.Value(isNew ? 20 : 0)).current;
 
@@ -177,6 +178,7 @@ const BidItem: React.FC<BidItemProps> = ({item, onAccept, isNew, disabled}) => {
 };
 
 export default function BidsScreen() {
+  const {colors} = useTheme();
   const route = useRoute<BidsScreenRouteProp>();
   const navigation = useNavigation<BidsScreenNavigationProp>();
   const rideId = route.params?.rideId ?? '';

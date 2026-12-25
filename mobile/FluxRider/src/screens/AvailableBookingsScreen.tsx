@@ -12,11 +12,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import MapView, {Marker, Polyline} from 'react-native-maps';
 import ReliableMapView from '../components/ReliableMapView';
-import {
-  colors,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../theme';
+import {getVehicleImage, normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {useSelector, useDispatch} from 'react-redux';
 import {RootState, AppDispatch} from '../store';
 import {
@@ -45,6 +42,8 @@ import {showFluxAlert} from '../context/AlertContext';
 import {DEFAULT_MAP_COORDINATE, toMapCoordinate} from '../utils/mapCoordinates';
 
 const AvailableBookingsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
   const {height: windowHeight} = useWindowDimensions();
@@ -626,7 +625,7 @@ const AvailableBookingsScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -1015,6 +1014,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+});;
 
 export default AvailableBookingsScreen;

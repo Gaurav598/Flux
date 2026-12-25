@@ -22,7 +22,7 @@ import {
   Info,
   ShieldAlert,
 } from 'lucide-react-native';
-import {colors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 
 export type FluxAlertVariant = 'info' | 'success' | 'warning' | 'error' | 'confirm';
@@ -73,6 +73,102 @@ export const showFluxAlert = (config: FluxAlertConfig) => {
 export const FluxAlertProvider: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles((c, dark) =>
+    StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: dark ? 'rgba(4, 5, 10, 0.78)' : 'rgba(15, 23, 42, 0.45)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+    },
+    card: {
+      width: '100%',
+      maxWidth: 360,
+      borderRadius: 28,
+      borderWidth: 1,
+      overflow: 'hidden',
+      paddingHorizontal: 24,
+      paddingTop: 28,
+      paddingBottom: 22,
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: 18},
+      shadowOpacity: dark ? 0.65 : 0.18,
+      shadowRadius: 30,
+      elevation: 24,
+    },
+    iconRing: {
+      width: 60,
+      height: 60,
+      borderRadius: 22,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 16,
+    },
+    title: {
+      fontSize: 20,
+      fontWeight: '900',
+      color: c.text,
+      textAlign: 'center',
+      letterSpacing: -0.3,
+      marginBottom: 8,
+    },
+    message: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.textSub,
+      textAlign: 'center',
+      lineHeight: 21,
+      marginBottom: 22,
+    },
+    actions: {
+      width: '100%',
+      gap: 10,
+    },
+    actionsRow: {
+      flexDirection: 'row',
+    },
+    btn: {
+      paddingVertical: 14,
+      paddingHorizontal: 18,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    btnFlex: {
+      flex: 1,
+    },
+    btnPrimary: {
+      backgroundColor: c.accent,
+    },
+    btnDestructive: {
+      backgroundColor: c.danger,
+    },
+    btnCancel: {
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+    },
+    btnText: {
+      fontSize: 14.5,
+      fontWeight: '800',
+      letterSpacing: 0.2,
+    },
+    btnTextPrimary: {
+      color: c.onAccent,
+    },
+    btnTextDestructive: {
+      color: c.white,
+    },
+    btnTextCancel: {
+      color: c.textSub,
+    },
+  }),
+  );
   const [config, setConfig] = useState<FluxAlertConfig | null>(null);
   const backdrop = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.88)).current;
@@ -205,10 +301,10 @@ export const FluxAlertProvider: React.FC<{children: React.ReactNode}> = ({
             ]}>
             <CardGradient
               radius={28}
-              from="#1A1F2E"
-              to="#0C0E16"
+              from={isDark ? '#1A1F2E' : '#FFFFFF'}
+              to={isDark ? '#0C0E16' : '#F8FAFC'}
               glow={palette.color}
-              borderOpacity={0.4}
+              borderOpacity={isDark ? 0.4 : 0.35}
             />
             <View
               style={[
@@ -275,97 +371,3 @@ export const useFluxAlert = () => {
   }
   return ctx;
 };
-
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(4, 5, 10, 0.78)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: 28,
-    borderWidth: 1,
-    overflow: 'hidden',
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 22,
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 18},
-    shadowOpacity: 0.65,
-    shadowRadius: 30,
-    elevation: 24,
-  },
-  iconRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: colors.text,
-    textAlign: 'center',
-    letterSpacing: -0.3,
-    marginBottom: 8,
-  },
-  message: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textSub,
-    textAlign: 'center',
-    lineHeight: 21,
-    marginBottom: 22,
-  },
-  actions: {
-    width: '100%',
-    gap: 10,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-  },
-  btn: {
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnFlex: {
-    flex: 1,
-  },
-  btnPrimary: {
-    backgroundColor: colors.accent,
-  },
-  btnDestructive: {
-    backgroundColor: colors.danger,
-  },
-  btnCancel: {
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  btnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  btnTextPrimary: {
-    color: colors.onAccent,
-  },
-  btnTextDestructive: {
-    color: colors.white,
-  },
-  btnTextCancel: {
-    color: colors.textSub,
-  },
-});

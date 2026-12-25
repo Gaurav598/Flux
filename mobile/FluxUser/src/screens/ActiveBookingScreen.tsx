@@ -25,7 +25,8 @@ import {
   Star,
   CheckCircle,
 } from 'lucide-react-native';
-import {colors, normalizeVehicleId} from '../theme';
+import {normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {ApproachingVehicleMarker, UserLocationMarker} from '../components/MapMarkers';
 import CardGradient from '../components/CardGradient';
 import {subscribeToBookingRealtime} from '../services/realtimeService';
@@ -58,6 +59,8 @@ interface Booking {
 }
 
 const ActiveBookingScreen = () => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height: windowHeight} = useWindowDimensions();
   const route = useRoute();
   const navigation = useNavigation();
@@ -654,7 +657,7 @@ const ActiveBookingScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -941,6 +944,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.success,
   },
-});
+});;
 
 export default ActiveBookingScreen;

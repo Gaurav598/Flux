@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { logoutAdmin } from '../lib/api';
 import FluxLogo from './FluxLogo';
+import ThemeToggle from './ThemeToggle';
 
 export default function Layout() {
   const location = useLocation();
@@ -129,6 +130,7 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs font-semibold text-emerald-300">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

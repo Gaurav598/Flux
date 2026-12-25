@@ -12,7 +12,8 @@ import ReliableMapView from '../../../components/ReliableMapView';
 import {getDrivingRoute} from '../../../services/directionsService';
 import {VEHICLE_TYPES} from '../../../data/mockData';
 import {ArrowLeft, Navigation, Clock, ArrowRight} from 'lucide-react-native';
-import {colors, getVehicleImage} from '../../../theme';
+import {getVehicleImage, ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
 import {
   AnimatedPressable,
@@ -34,6 +35,8 @@ const PARCEL_VEHICLE = {
 };
 
 const SelectRideScreen = ({navigation, route}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {pickup, drop, distanceKm, pickupCoords: rawPickup, dropCoords: rawDrop, vehicle} =
     route.params;
   const insets = useSafeAreaInsets();
@@ -209,7 +212,7 @@ const SelectRideScreen = ({navigation, route}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, position: 'relative'},
   mapContainer: {...StyleSheet.absoluteFillObject},
   loaderContainer: {
@@ -408,6 +411,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: 3,
   },
-});
+});;
 
 export default SelectRideScreen;

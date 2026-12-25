@@ -21,7 +21,8 @@ import {
 } from 'lucide-react-native';
 import api from '../config/api';
 import {getDrivingRoute} from '../services/directionsService';
-import {colors, normalizeVehicleId} from '../theme';
+import {normalizeVehicleId, ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {
   ApproachingVehicleMarker,
   UserLocationMarker,
@@ -30,6 +31,8 @@ import {subscribeToBookingRealtime} from '../services/realtimeService';
 import {DEFAULT_MAP_COORDINATE, toMapCoordinate} from '../utils/mapCoordinates';
 
 const RiderApproachingScreen = ({route, navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {height: windowHeight} = useWindowDimensions();
   const {bookingId} = route.params;
   const mapRef = useRef<MapView>(null);
@@ -410,7 +413,7 @@ const RiderApproachingScreen = ({route, navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   map: {flex: 1},
   centered: {
@@ -553,6 +556,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {color: colors.danger, fontWeight: '900'},
-});
+});;
 
 export default RiderApproachingScreen;

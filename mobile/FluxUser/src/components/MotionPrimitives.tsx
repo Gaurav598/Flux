@@ -4,8 +4,56 @@ import {
   Pressable,
   PressableProps,
   StyleProp,
+  StyleSheet,
   ViewStyle,
 } from 'react-native';
+
+const LAYOUT_STYLE_KEYS = new Set([
+  'flex',
+  'flexGrow',
+  'flexShrink',
+  'flexBasis',
+  'alignSelf',
+  'width',
+  'minWidth',
+  'maxWidth',
+  'height',
+  'minHeight',
+  'maxHeight',
+  'margin',
+  'marginTop',
+  'marginBottom',
+  'marginLeft',
+  'marginRight',
+  'marginHorizontal',
+  'marginVertical',
+  'position',
+  'top',
+  'bottom',
+  'left',
+  'right',
+  'zIndex',
+]);
+
+function splitStyles(style?: StyleProp<ViewStyle>) {
+  const flat = StyleSheet.flatten(style) || {};
+  const outer: Record<string, any> = {};
+  const inner: Record<string, any> = {};
+  for (const [key, value] of Object.entries(flat)) {
+    if (LAYOUT_STYLE_KEYS.has(key)) {
+      outer[key] = value;
+    } else {
+      inner[key] = value;
+    }
+  }
+  if (flat.flex !== undefined || flat.width !== undefined) {
+    inner.width = '100%';
+  }
+  if (flat.height !== undefined) {
+    inner.height = '100%';
+  }
+  return {outer: outer as ViewStyle, inner: inner as ViewStyle};
+}
 
 interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
@@ -22,6 +70,7 @@ export const AnimatedPressable: React.FC<AnimatedPressableProps> = ({
   ...rest
 }) => {
   const scale = useRef(new Animated.Value(1)).current;
+  const {outer, inner} = splitStyles(style);
 
   const handlePressIn = (e: any) => {
     Animated.spring(scale, {
@@ -44,8 +93,12 @@ export const AnimatedPressable: React.FC<AnimatedPressableProps> = ({
   };
 
   return (
-    <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} {...rest}>
-      <Animated.View style={[style, {transform: [{scale}]}]}>
+    <Pressable
+      style={outer}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      {...rest}>
+      <Animated.View style={[inner, {transform: [{scale}]}]}>
         {children}
       </Animated.View>
     </Pressable>

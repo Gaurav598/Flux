@@ -24,10 +24,12 @@ import {
   CheckCircle2,
   Bike,
 } from 'lucide-react-native';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import {safeErrorMessage} from '../utils/safeErrorMessage';
 
 const RatingScreen = ({navigation, route}: any) => {
+  const {colors, isDark} = useTheme();
   const {bookingId} = route.params || {};
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');

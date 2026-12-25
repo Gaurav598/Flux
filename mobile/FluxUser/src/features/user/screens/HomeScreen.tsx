@@ -20,12 +20,8 @@ import MapView, {
 } from 'react-native-maps';
 import ReliableMapView from '../../../components/ReliableMapView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  colors,
-  getMapVehicle,
-  getVehicleImage,
-  normalizeVehicleId,
-} from '../../../theme';
+import {getMapVehicle, getVehicleImage, normalizeVehicleId, ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
 import {
   AnimatedPressable,
@@ -80,6 +76,8 @@ type NearbyRider = {
 };
 
 const HomeScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {width, height} = useWindowDimensions();
   const maxSheetHeight = height * EXPANDED_SHEET_VISIBLE_RATIO;
   const initialSheetOffset =
@@ -912,7 +910,7 @@ const HomeScreen = ({navigation}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   mapContainer: {...StyleSheet.absoluteFillObject, overflow: 'hidden'},
 
@@ -1037,14 +1035,14 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   profileBtn: {
-    backgroundColor: 'rgba(16, 18, 26, 0.92)',
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     padding: 12,
     borderRadius: 16,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.45,
+    shadowOpacity: isDark ? 0.45 : 0.12,
     shadowRadius: 12,
     elevation: 8,
   },
@@ -1057,9 +1055,9 @@ const styles = StyleSheet.create({
   locationBadge: {
     flex: 1,
     marginLeft: 10,
-    backgroundColor: 'rgba(16, 18, 26, 0.92)',
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     paddingHorizontal: 14,
     paddingVertical: 13,
     borderRadius: 16,
@@ -1067,7 +1065,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.45,
+    shadowOpacity: isDark ? 0.45 : 0.12,
     shadowRadius: 12,
     elevation: 8,
   },
@@ -1108,9 +1106,9 @@ const styles = StyleSheet.create({
   // Map action buttons
   mapActions: {position: 'absolute', bottom: 16, right: 16},
   mapActionBtn: {
-    backgroundColor: 'rgba(16, 18, 26, 0.92)',
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.92)' : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: isDark ? colors.borderStrong : colors.border,
     width: 46,
     height: 46,
     borderRadius: 15,
@@ -1118,7 +1116,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.45,
+    shadowOpacity: isDark ? 0.45 : 0.12,
     shadowRadius: 12,
     elevation: 8,
   },
@@ -1428,6 +1426,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
   },
-});
+});;
 
 export default HomeScreen;

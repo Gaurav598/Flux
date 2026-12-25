@@ -17,7 +17,8 @@ import {
   ArrowRight,
 } from 'lucide-react-native';
 import {createRideRequest} from '../../../services/rideService';
-import {colors} from '../../../theme';
+import {ThemeColors} from '../../../theme';
+import {useTheme, useThemedStyles} from '../../../context/ThemeContext';
 import CardGradient from '../../../components/CardGradient';
 import {safeErrorMessage} from '../../../utils/safeErrorMessage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -30,6 +31,8 @@ import {showFluxAlert} from '../../../context/AlertContext';
 const QUICK_INCREMENTS = [10, 20, 30];
 
 const SetPriceScreen = ({navigation, route}: any) => {
+  const {colors, isDark} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {pickup, drop, distanceKm, pickupCoords, dropCoords, vehicle} =
     route.params;
   const insets = useSafeAreaInsets();
@@ -297,7 +300,7 @@ const SetPriceScreen = ({navigation, route}: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   header: {
     flexDirection: 'row',
@@ -454,7 +457,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(16, 18, 26, 0.96)',
+    backgroundColor: isDark ? 'rgba(16, 18, 26, 0.96)' : 'rgba(255, 255, 255, 0.96)',
     paddingHorizontal: 20,
     paddingTop: 14,
     borderTopWidth: 1,
@@ -482,6 +485,6 @@ const styles = StyleSheet.create({
     color: colors.onAccent,
     letterSpacing: 0.3,
   },
-});
+});;
 
 export default SetPriceScreen;

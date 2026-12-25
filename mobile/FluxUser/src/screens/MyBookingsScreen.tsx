@@ -8,7 +8,8 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import api from '../config/api';
-import {colors} from '../theme';
+import {ThemeColors} from '../theme';
+import {useTheme, useThemedStyles} from '../context/ThemeContext';
 import CardGradient from '../components/CardGradient';
 import {
   Calendar,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react-native';
 
 const MyBookingsScreen = ({navigation}: any) => {
+  const {colors, isDark} = useTheme();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);

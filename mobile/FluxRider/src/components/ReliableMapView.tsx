@@ -1,13 +1,14 @@
 import React, {forwardRef, useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import MapView, {MapViewProps, PROVIDER_DEFAULT} from 'react-native-maps';
-import {colors, darkMapStyle} from '../theme';
+import {useTheme} from '../context/ThemeContext';
 import {normalizeMapRegion} from '../utils/mapCoordinates';
 
 type Props = MapViewProps & {unavailableMessage?: string};
 
 const ReliableMapView = forwardRef<MapView, Props>(
   ({style, initialRegion, region, onMapReady, onMapLoaded, children, unavailableMessage, ...props}, ref) => {
+    const {colors, mapStyle} = useTheme();
     const [ready, setReady] = useState(false);
     const [slow, setSlow] = useState(false);
 
@@ -17,7 +18,7 @@ const ReliableMapView = forwardRef<MapView, Props>(
     }, []);
 
     return (
-      <View style={[styles.container, style]}>
+      <View style={[styles.container, {backgroundColor: colors.surfaceAlt}, style]}>
         <MapView
           {...props}
           ref={ref}
@@ -25,7 +26,7 @@ const ReliableMapView = forwardRef<MapView, Props>(
           style={StyleSheet.absoluteFill}
           initialRegion={normalizeMapRegion(initialRegion)}
           region={region ? normalizeMapRegion(region) : undefined}
-          customMapStyle={darkMapStyle}
+          customMapStyle={mapStyle}
           loadingEnabled
           onMapReady={() => {
             onMapReady?.();
@@ -38,9 +39,9 @@ const ReliableMapView = forwardRef<MapView, Props>(
           {children}
         </MapView>
         {!ready && (
-          <View pointerEvents="none" style={styles.status}>
+          <View pointerEvents="none" style={[styles.status, {backgroundColor: colors.surfaceAlt}]}>
             <ActivityIndicator color={colors.accent} />
-            <Text style={styles.statusText}>
+            <Text style={[styles.statusText, {color: colors.textSub}]}>
               {slow
                 ? unavailableMessage || 'Map is taking longer than expected. Check the map key and network.'
                 : 'Loading map…'}
@@ -55,15 +56,14 @@ const ReliableMapView = forwardRef<MapView, Props>(
 ReliableMapView.displayName = 'ReliableMapView';
 
 const styles = StyleSheet.create({
-  container: {overflow: 'hidden', backgroundColor: colors.surfaceAlt},
+  container: {overflow: 'hidden'},
   status: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: colors.surfaceAlt,
   },
-  statusText: {color: colors.textSub, textAlign: 'center', marginTop: 10},
+  statusText: {textAlign: 'center', marginTop: 10},
 });
 
 export default ReliableMapView;

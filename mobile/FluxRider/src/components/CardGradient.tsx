@@ -1,16 +1,20 @@
 import React, {useId, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Svg, {Defs, LinearGradient, Stop, Rect} from 'react-native-svg';
+import {useTheme} from '../context/ThemeContext';
+
+const DARK_DEFAULTS = new Set(['#1A1E2C', '#1A1F2E', '#0D1018', '#0E1017', '#10121A', '#141722']);
 
 /**
- * Top-lit Obsidian Glass card backdrop with specular rim lighting.
+ * Adaptive glass card backdrop — Obsidian rim-lit in dark mode,
+ * crisp alabaster-elevated in light mode.
  */
 export default function CardGradient({
   radius = 20,
-  from = '#1A1E2C',
-  to = '#0D1018',
+  from,
+  to,
   glow = '#F5B700',
-  borderOpacity = 0.28,
+  borderOpacity,
   strokeWidth = 1.25,
 }: {
   radius?: number;
@@ -20,10 +24,23 @@ export default function CardGradient({
   borderOpacity?: number;
   strokeWidth?: number;
 }) {
+  const {isDark} = useTheme();
   const [size, setSize] = useState({w: 0, h: 0});
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const fillId = `cgF${uid}`;
   const strokeId = `cgS${uid}`;
+
+  const useDarkFill = isDark;
+  const resolvedFrom =
+    useDarkFill || (from && !DARK_DEFAULTS.has(from.toUpperCase()))
+      ? from || '#1A1E2C'
+      : '#FFFFFF';
+  const resolvedTo =
+    useDarkFill || (to && !DARK_DEFAULTS.has(to.toUpperCase()))
+      ? to || '#0D1018'
+      : '#F8FAFC';
+  const resolvedOpacity = borderOpacity ?? (isDark ? 0.28 : 0.22);
+  const rimBottomColor = isDark ? '#FFFFFF' : '#0F172A';
 
   return (
     <View
@@ -39,17 +56,17 @@ export default function CardGradient({
         <Svg width={size.w} height={size.h}>
           <Defs>
             <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={from} />
-              <Stop offset="1" stopColor={to} />
+              <Stop offset="0" stopColor={resolvedFrom} />
+              <Stop offset="1" stopColor={resolvedTo} />
             </LinearGradient>
             <LinearGradient id={strokeId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={glow} stopOpacity={borderOpacity} />
+              <Stop offset="0" stopColor={isDark ? glow : '#CBD5E1'} stopOpacity={isDark ? resolvedOpacity : 0.9} />
               <Stop
-                offset="0.45"
-                stopColor="#FFFFFF"
-                stopOpacity={borderOpacity * 0.3}
+                offset="0.5"
+                stopColor={rimBottomColor}
+                stopOpacity={isDark ? resolvedOpacity * 0.3 : 0.1}
               />
-              <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0.04} />
+              <Stop offset="1" stopColor={rimBottomColor} stopOpacity={isDark ? 0.04 : 0.08} />
             </LinearGradient>
           </Defs>
           <Rect

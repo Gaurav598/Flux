@@ -12,9 +12,10 @@ import {
   PlayCircle,
   Star,
   Car,
+  Sparkles,
 } from 'lucide-react';
 
-type RiderActionType = 'approve' | 'reject' | 'suspend' | 'activate';
+type RiderActionType = 'approve' | 'reject' | 'suspend' | 'activate' | 'grantSub';
 
 interface PendingAction {
   type: RiderActionType;
@@ -25,6 +26,7 @@ interface PendingAction {
 const STATUS_TABS = [
   { value: '', label: 'All' },
   { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'AVAILABLE', label: 'Online' },
   { value: 'ON_RIDE', label: 'On Ride' },
@@ -109,11 +111,26 @@ export default function RidersPage() {
     onError: (err) => handleError(err, 'Could not activate captain.'),
   });
 
+  const grantSubMutation = useMutation({
+    mutationFn: (id: number) => adminApi.grantRiderSubscription(id, 365),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['riders'] });
+      showToast({
+        variant: 'success',
+        title: 'Subscription pass activated',
+        description: `${pendingAction?.riderName || 'Captain'} now has an active captain pass and can go online.`,
+      });
+      setPendingAction(null);
+    },
+    onError: (err) => handleError(err, 'Could not activate subscription pass.'),
+  });
+
   const isMutating =
     approveMutation.isPending ||
     rejectMutation.isPending ||
     suspendMutation.isPending ||
-    activateMutation.isPending;
+    activateMutation.isPending ||
+    grantSubMutation.isPending;
 
   const confirmPendingAction = (reason: string) => {
     if (!pendingAction) return;
@@ -125,6 +142,8 @@ export default function RidersPage() {
       suspendMutation.mutate({ id: pendingAction.riderId, reason });
     } else if (pendingAction.type === 'activate') {
       activateMutation.mutate(pendingAction.riderId);
+    } else if (pendingAction.type === 'grantSub') {
+      grantSubMutation.mutate(pendingAction.riderId);
     }
   };
 
@@ -192,6 +211,15 @@ export default function RidersPage() {
             'Document verification expired',
             'Customer complaint under review',
           ],
+        };
+      case 'grantSub':
+        return {
+          title: `Activate pass for ${pendingAction.riderName}?`,
+          description: 'Grants an active 1-year captain pass so this approved captain can go online and accept rides.',
+          confirmLabel: 'Activate Pass',
+          tone: 'brand',
+          requireReason: false,
+          quickReasons: [],
         };
     }
   };
@@ -410,6 +438,12 @@ export default function RidersPage() {
                               <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
                               {riderStatus}
                             </span>
+                            {!rider.subscriptionActive &&
+                              (riderStatus === 'APPROVED' || riderStatus === 'ACTIVE') && (
+                                <div className="text-[10px] font-semibold text-amber-400 mt-1">
+                                  No active pass
+                                </div>
+                              )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className="inline-flex items-center gap-1 text-sm font-bold text-brand-300 tabular">
@@ -457,20 +491,38 @@ export default function RidersPage() {
                               {(riderStatus === 'ACTIVE' ||
                                 riderStatus === 'AVAILABLE' ||
                                 riderStatus === 'APPROVED') && (
-                                <button
-                                  onClick={() =>
-                                    setPendingAction({
-                                      type: 'suspend',
-                                      riderId: rider.id,
-                                      riderName,
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all"
-                                  title="Suspend"
-                                >
-                                  <Ban className="w-3.5 h-3.5" />
-                                  Suspend
-                                </button>
+                                <>
+                                  {!rider.subscriptionActive && (
+                                    <button
+                                      onClick={() =>
+                                        setPendingAction({
+                                          type: 'grantSub',
+                                          riderId: rider.id,
+                                          riderName,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-400 text-xs font-bold transition-all"
+                                      title="Activate Captain Pass"
+                                    >
+                                      <Sparkles className="w-3.5 h-3.5" />
+                                      Grant Pass
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() =>
+                                      setPendingAction({
+                                        type: 'suspend',
+                                        riderId: rider.id,
+                                        riderName,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all"
+                                    title="Suspend"
+                                  >
+                                    <Ban className="w-3.5 h-3.5" />
+                                    Suspend
+                                  </button>
+                                </>
                               )}
                               {(riderStatus === 'SUSPENDED' ||
                                 riderStatus === 'INACTIVE' ||
