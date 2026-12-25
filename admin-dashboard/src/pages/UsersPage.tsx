@@ -86,18 +86,23 @@ export default function UsersPage() {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-zinc-300">
-                    {user.totalRides || 0}
+                    {user.totalBookings ?? user.totalRides ?? 0}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span
-                      className={`px-2.5 inline-flex text-[11px] leading-5 font-semibold rounded-full ${
-                        user.accountStatus === 'ACTIVE'
-                          ? 'bg-emerald-400/10 text-emerald-300 border border-emerald-400/20'
-                          : 'bg-red-400/10 text-red-300 border border-red-400/20'
-                      }`}
-                    >
-                      {user.accountStatus}
-                    </span>
+                    {(() => {
+                      const status = user.status || user.accountStatus || 'UNKNOWN';
+                      return (
+                        <span
+                          className={`px-2.5 inline-flex text-[11px] leading-5 font-semibold rounded-full ${
+                            status === 'ACTIVE'
+                              ? 'bg-emerald-400/10 text-emerald-300 border border-emerald-400/20'
+                              : 'bg-red-400/10 text-red-300 border border-red-400/20'
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center text-sm text-zinc-300">

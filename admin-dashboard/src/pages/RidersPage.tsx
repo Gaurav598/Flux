@@ -60,13 +60,18 @@ export default function RidersPage() {
   };
 
   const getStatusBadge = (status: string) => {
-    const styles = {
+    const styles: Record<string, string> = {
       PENDING: 'bg-brand-400/10 text-brand-300 border border-brand-400/20',
+      APPROVED: 'bg-sky-400/10 text-sky-300 border border-sky-400/20',
       ACTIVE: 'bg-emerald-400/10 text-emerald-300 border border-emerald-400/20',
+      AVAILABLE: 'bg-emerald-400/10 text-emerald-300 border border-emerald-400/20',
+      ON_RIDE: 'bg-indigo-400/10 text-indigo-300 border border-indigo-400/20',
+      OFFLINE: 'bg-zinc-700/60 text-zinc-300',
+      INACTIVE: 'bg-zinc-700/60 text-zinc-400',
       SUSPENDED: 'bg-red-400/10 text-red-300 border border-red-400/20',
-      REJECTED: 'bg-ink-700 text-zinc-400',
+      BANNED: 'bg-red-500/20 text-red-300 border border-red-500/30',
     };
-    return styles[status as keyof typeof styles] || 'bg-ink-700 text-zinc-400';
+    return styles[status] || 'bg-ink-700 text-zinc-400';
   };
 
   const th = 'px-6 py-3.5 text-left text-[11px] font-medium text-zinc-500 uppercase tracking-wider';
@@ -96,9 +101,14 @@ export default function RidersPage() {
             >
               <option value="">All Status</option>
               <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
               <option value="ACTIVE">Active</option>
+              <option value="AVAILABLE">Available</option>
+              <option value="ON_RIDE">On Ride</option>
+              <option value="OFFLINE">Offline</option>
+              <option value="INACTIVE">Inactive</option>
               <option value="SUSPENDED">Suspended</option>
-              <option value="REJECTED">Rejected</option>
+              <option value="BANNED">Banned</option>
             </select>
           </div>
         </div>
@@ -120,7 +130,9 @@ export default function RidersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-700">
-              {riders?.data?.map((rider: any) => (
+              {riders?.data?.map((rider: any) => {
+                const riderStatus = rider.status || rider.approvalStatus || 'UNKNOWN';
+                return (
                 <tr key={rider.id} className="hover:bg-ink-850 transition">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-zinc-100">{rider.user?.fullName}</div>
@@ -131,8 +143,8 @@ export default function RidersPage() {
                     <div className="text-sm text-zinc-500">{rider.vehicleRegistrationNumber}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2.5 inline-flex text-[11px] leading-5 font-semibold rounded-full ${getStatusBadge(rider.approvalStatus)}`}>
-                      {rider.approvalStatus}
+                    <span className={`px-2.5 inline-flex text-[11px] leading-5 font-semibold rounded-full ${getStatusBadge(riderStatus)}`}>
+                      {riderStatus}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-brand-300 font-medium">
@@ -143,7 +155,7 @@ export default function RidersPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex gap-3">
-                      {rider.approvalStatus === 'PENDING' && (
+                      {riderStatus === 'PENDING' && (
                         <>
                           <button
                             onClick={() => handleAction('approve', rider.id)}
@@ -161,7 +173,7 @@ export default function RidersPage() {
                           </button>
                         </>
                       )}
-                      {rider.approvalStatus === 'ACTIVE' && (
+                      {(riderStatus === 'ACTIVE' || riderStatus === 'AVAILABLE' || riderStatus === 'APPROVED') && (
                         <button
                           onClick={() => handleAction('suspend', rider.id)}
                           className="text-orange-400 hover:text-orange-300"
@@ -170,7 +182,7 @@ export default function RidersPage() {
                           <Ban className="w-5 h-5" />
                         </button>
                       )}
-                      {rider.approvalStatus === 'SUSPENDED' && (
+                      {(riderStatus === 'SUSPENDED' || riderStatus === 'INACTIVE' || riderStatus === 'BANNED') && (
                         <button
                           onClick={() => handleAction('activate', rider.id)}
                           className="text-sky-400 hover:text-sky-300"
@@ -182,7 +194,8 @@ export default function RidersPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

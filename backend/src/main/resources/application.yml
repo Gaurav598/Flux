@@ -56,8 +56,8 @@ stripe:
   subscription-price-id: ${STRIPE_SUBSCRIPTION_PRICE_ID:disabled}
 
 aws:
-  access-key: ${AWS_ACCESS_KEY}
-  secret-key: ${AWS_SECRET_KEY}
+  access-key: ${AWS_ACCESS_KEY:}
+  secret-key: ${AWS_SECRET_KEY:}
   s3:
     bucket: ${AWS_S3_BUCKET:flux-documents}
     region: ${AWS_REGION:us-east-1}
@@ -67,6 +67,7 @@ google:
     api-key: ${GOOGLE_MAPS_API_KEY:}
 
 firebase:
+  api-key: ${FIREBASE_API_KEY:}
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
 
 app:

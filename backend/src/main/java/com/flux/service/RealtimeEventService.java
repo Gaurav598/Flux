@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -36,14 +36,17 @@ public class RealtimeEventService {
     public void publishLocationAfterCommit(Booking booking, Rider rider) {
         afterCommit(() -> {
             LocalDateTime timestamp = rider.getLastLocationUpdate();
+            String recordedAtIso = timestamp == null ? null
+                    : timestamp.atZone(ZoneId.systemDefault()).toInstant().toString();
+            long epochMillis = timestamp == null ? 0
+                    : timestamp.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
             Map<String, Object> event = new LinkedHashMap<>();
-            event.put("eventId", "location-" + rider.getId() + "-"
-                    + (timestamp == null ? 0 : timestamp.toInstant(ZoneOffset.UTC).toEpochMilli()));
+            event.put("eventId", "location-" + rider.getId() + "-" + epochMillis);
             event.put("bookingId", booking.getId());
             event.put("riderId", rider.getId());
             event.put("latitude", rider.getCurrentLatitude());
             event.put("longitude", rider.getCurrentLongitude());
-            event.put("recordedAt", timestamp);
+            event.put("recordedAt", recordedAtIso);
             messagingTemplate.convertAndSend("/topic/booking/" + booking.getId() + "/location", event);
         });
     }

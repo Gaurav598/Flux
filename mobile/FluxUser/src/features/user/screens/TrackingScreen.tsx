@@ -90,6 +90,22 @@ export default function TrackingScreen() {
   const latestLocationAtRef = useRef(0);
   const lastFittedPhaseRef = useRef<string | null>(null);
   const lastRouteRequestRef = useRef(0);
+  const cancellationHandledRef = useRef(false);
+
+  const fetchVerificationOtp = useCallback(async () => {
+    if (!rideId) {
+      return;
+    }
+    try {
+      const response = await api.get(`/bookings/${rideId}/verification-otp`);
+      const fetchedOtp = String(response.data?.otp || '').trim();
+      if (fetchedOtp) {
+        setOtp(fetchedOtp);
+      }
+    } catch {
+      // OTP is only available while status is RIDER_ARRIVED and unexpired.
+    }
+  }, [rideId]);
 
   const applyRiderLocation = useCallback((payload: any) => {
     const coordinate = toMapCoordinate(payload?.latitude, payload?.longitude);
@@ -112,11 +128,32 @@ export default function TrackingScreen() {
       const rideDetails = await getRideDetails(rideId);
       setBooking(rideDetails);
 
-      if (rideDetails.status === 'RIDER_ARRIVED') {
+      const status = String(rideDetails.status || '').toUpperCase();
+      if (
+        (status === 'CANCELLED_BY_RIDER' ||
+          status === 'CANCELLED_BY_USER' ||
+          status === 'NO_RIDERS_AVAILABLE') &&
+        !cancellationHandledRef.current
+      ) {
+        cancellationHandledRef.current = true;
+        Alert.alert(
+          status === 'CANCELLED_BY_RIDER'
+            ? 'Rider Cancelled'
+            : 'Booking Cancelled',
+          status === 'CANCELLED_BY_RIDER'
+            ? 'The rider has cancelled this booking. You can create a new request from Home.'
+            : 'This booking is no longer active.',
+          [{text: 'OK', onPress: () => navigation.navigate('UserHome')}],
+        );
+        return;
+      }
+
+      if (status === 'RIDER_ARRIVED') {
         setPhase('arrived');
-      } else if (rideDetails.status === 'IN_PROGRESS') {
+        void fetchVerificationOtp();
+      } else if (status === 'IN_PROGRESS') {
         setPhase('enroute');
-      } else if (rideDetails.status === 'COMPLETED') {
+      } else if (status === 'COMPLETED') {
         setPhase('completed');
       } else {
         setPhase('pickup');
@@ -144,7 +181,7 @@ export default function TrackingScreen() {
     } catch (error) {
       console.error('Error loading ride details:', error);
     }
-  }, [applyRiderLocation, rideId]);
+  }, [applyRiderLocation, fetchVerificationOtp, navigation, rideId]);
 
   useEffect(() => {
     loadRideDetails();
@@ -343,9 +380,29 @@ export default function TrackingScreen() {
     ]);
   };
 
+  const handleSos = () => {
+    Alert.alert(
+      'Emergency SOS',
+      'Call emergency services (112) now?',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Call 112',
+          style: 'destructive',
+          onPress: () => {
+            Linking.openURL('tel:112').catch(() =>
+              Alert.alert('Error', 'Unable to open phone dialer.'),
+            );
+          },
+        },
+      ],
+    );
+  };
+
   if (phase === 'completed') {
     return (
       <CompletedScreen
+        rideId={rideId}
         rider={riderProfile}
         fare={riderProfile.bidAmount}
         from={pickupAddress}
@@ -527,7 +584,7 @@ export default function TrackingScreen() {
               <Text style={styles.cancelText}>Cancel</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.sosButton}>
+            <TouchableOpacity onPress={handleSos} style={styles.sosButton}>
               <Shield size={18} color={colors.white} strokeWidth={3} />
               <Text style={styles.sosText}>SOS</Text>
             </TouchableOpacity>
@@ -572,10 +629,33 @@ export default function TrackingScreen() {
   );
 }
 
-const CompletedScreen = ({rider, fare, _from, _to, navigation}: any) => {
+const CompletedScreen = ({rideId, rider, fare, _from, _to, navigation}: any) => {
   const [rating, setRating] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const scaleAnim = useRef(new Animated.Value(0)).current;
+
+  const handleSubmitRating = async () => {
+    if (!rating || submitting) {
+      return;
+    }
+    try {
+      setSubmitting(true);
+      if (rideId) {
+        await api.post(`/bookings/${rideId}/rate`, null, {
+          params: {userRating: rating},
+        });
+      }
+      setSubmitted(true);
+    } catch (error: any) {
+      Alert.alert(
+        'Rating Failed',
+        safeErrorMessage(error, 'Could not submit your rating. Please try again.'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     Animated.spring(scaleAnim, {
@@ -671,9 +751,12 @@ const CompletedScreen = ({rider, fare, _from, _to, navigation}: any) => {
                 </View>
                 {rating > 0 && (
                   <TouchableOpacity
-                    onPress={() => setSubmitted(true)}
-                    style={styles.submitButton}>
-                    <Text style={styles.submitText}>Submit Review</Text>
+                    onPress={handleSubmitRating}
+                    disabled={submitting}
+                    style={[styles.submitButton, submitting && {opacity: 0.6}]}>
+                    <Text style={styles.submitText}>
+                      {submitting ? 'Submitting...' : 'Submit Review'}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </>

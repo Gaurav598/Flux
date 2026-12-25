@@ -46,8 +46,7 @@ public class BookingCleanupScheduler {
                 BookingStatus.BIDDING
             );
 
-            List<Booking> staleBookings = bookingRepository.findAll().stream()
-                .filter(b -> activeStatuses.contains(b.getStatus()))
+            List<Booking> staleBookings = bookingRepository.findByStatusIn(activeStatuses).stream()
                 .filter(b -> b.getCreatedAt() != null)
                 .filter(b -> b.getCreatedAt().isBefore(oneHourAgo))
                 .toList();
@@ -76,8 +75,7 @@ public class BookingCleanupScheduler {
             }
 
             // Auto-cancel bookings older than 10 minutes with no bids
-            List<Booking> inactiveBookings = bookingRepository.findAll().stream()
-                .filter(b -> b.getStatus() == BookingStatus.BIDDING)
+            List<Booking> inactiveBookings = bookingRepository.findByStatus(BookingStatus.BIDDING).stream()
                 .filter(b -> b.getCreatedAt() != null)
                 .filter(b -> b.getCreatedAt().isBefore(tenMinutesAgo))
                 .toList();

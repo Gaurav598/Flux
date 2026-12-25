@@ -77,8 +77,37 @@ const RiderApproachingScreen = ({route, navigation}: any) => {
 
       const status = bookingData.status?.toUpperCase();
 
-      if (status === 'RIDER_ARRIVED' && bookingData.verificationOtp) {
-        setOtp(bookingData.verificationOtp);
+      if (
+        status === 'CANCELLED_BY_RIDER' ||
+        status === 'CANCELLED_BY_USER' ||
+        status === 'NO_RIDERS_AVAILABLE'
+      ) {
+        Alert.alert(
+          status === 'CANCELLED_BY_RIDER' ? 'Rider Cancelled' : 'Booking Cancelled',
+          status === 'CANCELLED_BY_RIDER'
+            ? 'The rider has cancelled this booking. You can create a new request from Home.'
+            : 'This booking is no longer active.',
+          [{text: 'OK', onPress: () => navigation.replace('Home')}],
+        );
+        return;
+      }
+
+      if (status === 'RIDER_ARRIVED') {
+        if (bookingData.verificationOtp) {
+          setOtp(bookingData.verificationOtp);
+        } else {
+          try {
+            const otpResponse = await api.get(
+              `/bookings/${bookingId}/verification-otp`,
+            );
+            const fetchedOtp = String(otpResponse.data?.otp || '').trim();
+            if (fetchedOtp) {
+              setOtp(fetchedOtp);
+            }
+          } catch {
+            // OTP may not be ready or may have expired.
+          }
+        }
       }
 
       if (status === 'IN_PROGRESS') {

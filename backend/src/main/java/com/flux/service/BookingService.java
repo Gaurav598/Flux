@@ -815,6 +815,8 @@ public class BookingService {
         }
         Rider rider = booking.getRider();
         LocalDateTime recordedAt = rider.getLastLocationUpdate();
+        String recordedAtIso = recordedAt == null ? null
+                : recordedAt.atZone(java.time.ZoneId.systemDefault()).toInstant().toString();
         long ageSeconds = recordedAt == null ? Long.MAX_VALUE
                 : Math.max(0, Duration.between(recordedAt, LocalDateTime.now()).getSeconds());
         Map<String, Object> response = new LinkedHashMap<>();
@@ -822,7 +824,7 @@ public class BookingService {
         response.put("riderId", rider.getId());
         response.put("latitude", rider.getCurrentLatitude());
         response.put("longitude", rider.getCurrentLongitude());
-        response.put("recordedAt", recordedAt);
+        response.put("recordedAt", recordedAtIso);
         response.put("ageSeconds", ageSeconds == Long.MAX_VALUE ? null : ageSeconds);
         response.put("fresh", ageSeconds <= 30);
         return response;

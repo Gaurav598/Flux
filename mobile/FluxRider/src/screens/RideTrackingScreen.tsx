@@ -652,6 +652,7 @@ const RideTrackingScreen = () => {
   function getStatusColor() {
     switch (rideStatus) {
       case 'ACCEPTED':
+      case 'RIDER_EN_ROUTE':
         return '#3B82F6';
       case 'RIDER_ARRIVED':
         return '#F59E0B';
